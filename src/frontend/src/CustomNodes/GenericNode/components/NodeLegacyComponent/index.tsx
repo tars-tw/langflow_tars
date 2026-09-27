@@ -62,7 +62,7 @@ export default function NodeLegacyComponent({
         ) : (
           <>
             <div className="mb-px flex-1 truncate text-mmd font-medium">
-              Legacy
+              {t("sidebar.legacyLabel")}
             </div>
 
             <Button
@@ -77,7 +77,7 @@ export default function NodeLegacyComponent({
               data-testid="dismiss-warning-bar"
               disabled={disabled}
             >
-              Dismiss
+              {t("common.dismiss")}
             </Button>
           </>
         )}
@@ -85,7 +85,7 @@ export default function NodeLegacyComponent({
       <div className="text-mmd text-muted-foreground w-full">
         {foundComponents.length > 0 ? (
           <span className="block items-center">
-            Use{" "}
+            {t("node.legacyUse")}{" "}
             {foundComponents.map((component, index) => (
               <Fragment key={component.filterKey}>
                 {index > 0 && ", "}
@@ -102,7 +102,7 @@ export default function NodeLegacyComponent({
             .
           </span>
         ) : (
-          "No direct replacement."
+          t("node.noDirectReplacement")
         )}
       </div>
     </div>
