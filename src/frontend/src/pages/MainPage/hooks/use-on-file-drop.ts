@@ -36,7 +36,7 @@ const useFileDrop = (type?: string) => {
           })
             .then(() => {
               setSuccessData({
-                title: `All files uploaded successfully`,
+                title: t("files.allUploadedSuccessfully"),
               });
             })
             .catch((error) => {
