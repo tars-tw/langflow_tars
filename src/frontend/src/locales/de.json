@@ -2975,7 +2975,7 @@
   "playground.workflowWarning": "Warnung zum Workflow",
   "settings.nav.connections": "Verbindungen",
   "connections.title": "Verbindungen",
-  "connections.subtitle": "Drittanbieterkonten (wie Google, Microsoft 365 und Slack), über die Ihre Flows in Ihrem Namen handeln. Tokens bleiben auf dem Server und werden hier niemals angezeigt.",
+  "connections.subtitle": "Konten, über die Ihre Flows handeln. Tokens bleiben auf dem Server; hier werden nur Metadaten angezeigt.",
   "connections.search": "Name, Handle oder Konto suchen",
   "connections.loading": "Verbindungen werden geladen…",
   "connections.empty": "Noch keine Verbindungen.",
@@ -3098,7 +3098,7 @@
   "connections.actions.delete": "Löschen",
   "connections.toast.tested": "Anmeldedaten geprüft.",
   "connections.toast.renamed": "Verbindung umbenannt.",
-  "connections.toast.revoked": "Verbindung und Token beim Anbieter widerrufen.",
+  "connections.toast.revoked": "Verbindung widerrufen.",
   "connections.toast.revokeFailed": "Zugangsdaten aus Langflow entfernt, aber der Widerruf beim Anbieter ist fehlgeschlagen. Widerrufen Sie das Token in den Einstellungen des Anbieters.",
   "connections.toast.revokedLocally": "Zugangsdaten aus Langflow entfernt. Das Token kann beim Anbieter weiterhin gültig sein. Widerrufen Sie es in den Einstellungen des Anbieters.",
   "connections.toast.deleted": "Verbindung gelöscht.",
@@ -4386,5 +4386,6 @@
   "knowledge.filesSkipped": "Einige Dateien wurden übersprungen. Nur unterstützte Dateitypen wurden hochgeladen. Ausgeschlossene Dateien:",
   "settings.dbProviders.requiresFields": "{{provider}} erfordert {{fields}}.",
   "extensions.componentsDeltaInBundle": "{{sign}}{{count}} Komponenten in {{bundle}}",
-  "extensions.componentsDelta": "{{sign}}{{count}} Komponenten"
+  "extensions.componentsDelta": "{{sign}}{{count}} Komponenten",
+  "connections.add.cancelled": "Das Anmeldefenster wurde vor Abschluss der Autorisierung geschlossen."
 }

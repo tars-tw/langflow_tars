@@ -2975,7 +2975,7 @@
   "playground.workflowWarning": "Avertissement du workflow",
   "settings.nav.connections": "Connexions",
   "connections.title": "Connexions",
-  "connections.subtitle": "Comptes tiers (comme Google, Microsoft 365 et Slack) que vos flux utilisent pour agir en votre nom. Les jetons restent sur le serveur et ne sont jamais affichés ici.",
+  "connections.subtitle": "Comptes au nom desquels vos flux agissent. Les jetons restent sur le serveur ; seules les métadonnées sont affichées ici.",
   "connections.search": "Rechercher un nom, un identifiant ou un compte",
   "connections.loading": "Chargement des connexions…",
   "connections.empty": "Aucune connexion pour l'instant.",
@@ -3098,7 +3098,7 @@
   "connections.actions.delete": "Supprimer",
   "connections.toast.tested": "Identifiant vérifié.",
   "connections.toast.renamed": "Connexion renommée.",
-  "connections.toast.revoked": "Connexion révoquée et jeton révoqué auprès du fournisseur.",
+  "connections.toast.revoked": "Connexion révoquée.",
   "connections.toast.revokeFailed": "Identifiant supprimé de Langflow, mais la révocation auprès du fournisseur a échoué. Révoquez le jeton dans les paramètres du fournisseur.",
   "connections.toast.revokedLocally": "Identifiant supprimé de Langflow. Le jeton peut encore être valide auprès du fournisseur. Révoquez-le dans les paramètres du fournisseur.",
   "connections.toast.deleted": "Connexion supprimée.",
@@ -4386,5 +4386,6 @@
   "knowledge.filesSkipped": "Certains fichiers ont été ignorés. Seuls les types de fichiers pris en charge ont été téléversés. Fichiers exclus :",
   "settings.dbProviders.requiresFields": "{{provider}} nécessite {{fields}}.",
   "extensions.componentsDeltaInBundle": "{{sign}}{{count}} composants dans {{bundle}}",
-  "extensions.componentsDelta": "{{sign}}{{count}} composants"
+  "extensions.componentsDelta": "{{sign}}{{count}} composants",
+  "connections.add.cancelled": "La fenêtre de connexion a été fermée avant la fin de l'autorisation."
 }
