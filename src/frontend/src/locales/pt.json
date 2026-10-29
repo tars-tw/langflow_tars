@@ -2975,7 +2975,7 @@
   "playground.workflowWarning": "Aviso do fluxo de trabalho",
   "settings.nav.connections": "Conexões",
   "connections.title": "Conexões",
-  "connections.subtitle": "Contas por meio das quais seus fluxos agem. Os tokens permanecem no servidor; aqui só aparecem metadados.",
+  "connections.subtitle": "Contas de terceiros (como Google, Microsoft 365 e Slack) que seus fluxos usam para agir em seu nome. Os tokens permanecem no servidor e nunca são exibidos aqui.",
   "connections.search": "Pesquisar nome, identificador ou conta",
   "connections.loading": "Carregando conexões…",
   "connections.empty": "Nenhuma conexão ainda.",
@@ -3098,7 +3098,7 @@
   "connections.actions.delete": "Excluir",
   "connections.toast.tested": "Credencial verificada.",
   "connections.toast.renamed": "Conexão renomeada.",
-  "connections.toast.revoked": "Conexão revogada.",
+  "connections.toast.revoked": "Conexão revogada e token revogado no provedor.",
   "connections.toast.revokeFailed": "Credencial removida do Langflow, mas a revogação no provedor falhou. Revogue o token nas configurações do provedor.",
   "connections.toast.revokedLocally": "Credencial removida do Langflow. O token ainda pode estar válido no provedor. Revogue-o nas configurações do provedor.",
   "connections.toast.deleted": "Conexão excluída.",
@@ -4386,6 +4386,5 @@
   "knowledge.filesSkipped": "Alguns arquivos foram ignorados. Apenas os tipos de arquivo suportados foram enviados. Arquivos excluídos:",
   "settings.dbProviders.requiresFields": "{{provider}} requer {{fields}}.",
   "extensions.componentsDeltaInBundle": "{{sign}}{{count}} componentes em {{bundle}}",
-  "extensions.componentsDelta": "{{sign}}{{count}} componentes",
-  "connections.add.cancelled": "A janela de login foi fechada antes de concluir a autorização."
+  "extensions.componentsDelta": "{{sign}}{{count}} componentes"
 }
