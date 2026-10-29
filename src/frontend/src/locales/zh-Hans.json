@@ -2974,7 +2974,7 @@
   "playground.workflowWarning": "工作流程警告",
   "settings.nav.connections": "連線",
   "connections.title": "連線",
-  "connections.subtitle": "流程代為執行操作的帳號。Token 保存在伺服器上，此處只顯示中繼資料。",
+  "connections.subtitle": "流程代表您執行操作時所使用的第三方帳號（例如 Google、Microsoft 365 與 Slack）。Token 保存在伺服器上，絕不會顯示在此處。",
   "connections.search": "搜尋名稱、代號或帳號",
   "connections.loading": "正在載入連線…",
   "connections.empty": "尚無連線。",
@@ -3097,7 +3097,7 @@
   "connections.actions.delete": "刪除",
   "connections.toast.tested": "已檢查憑證。",
   "connections.toast.renamed": "連線已重新命名。",
-  "connections.toast.revoked": "連線已撤銷。",
+  "connections.toast.revoked": "連線已撤銷，供應商端的 Token 也已撤銷。",
   "connections.toast.revokeFailed": "凭据已从 Langflow 移除，但在提供商处吊销失败。请在提供商的设置中吊销令牌。",
   "connections.toast.revokedLocally": "凭据已从 Langflow 移除。令牌在提供商处可能仍然有效。请在提供商的设置中吊销令牌。",
   "connections.toast.deleted": "連線已刪除。",
@@ -4389,6 +4389,5 @@
   "extensions.componentsDelta": "{{sign}}{{count}} 個元件",
   "settings.dbProviders.sqliteDescription": "SQLite 會將向量儲存在 {{appName}} 所在機器的磁碟上，且預設為啟用。在此選擇它，會將其設為新知識庫的預設供應商。",
   "settings.dbProviders.sqliteSelected": "已選擇 SQLite",
-  "settings.dbProviders.providers.sqlite.description": "{{appName}} 內建的本機向量儲存。不需要額外設定。",
-  "connections.add.cancelled": "登入視窗在授權完成前就被關閉了。"
+  "settings.dbProviders.providers.sqlite.description": "{{appName}} 內建的本機向量儲存。不需要額外設定。"
 }
