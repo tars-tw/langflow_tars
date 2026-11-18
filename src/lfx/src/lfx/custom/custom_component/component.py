@@ -1539,6 +1539,19 @@ class Component(CustomComponent):
             dict.fromkeys(resolve_provider_id(name) for name in raw_model_provider_names(names, effective_parameters))
         )
 
+    @staticmethod
+    def _legacy_agent_llm_provider_id(parameters: Mapping[str, Any] | None) -> str | None:
+        """The provider a historical Agent/ALTK node's ``agent_llm`` dropdown names, if any."""
+        from lfx.base.models.provider_registry import resolve_provider_id
+
+        legacy_provider = parameters.get("agent_llm") if isinstance(parameters, Mapping) else None
+        if not isinstance(legacy_provider, str):
+            return None
+        legacy_provider = legacy_provider.strip()
+        if not legacy_provider or legacy_provider == "Custom":
+            return None
+        return resolve_provider_id(legacy_provider)
+
     def _selected_model_provider_policy_id(self, parameters: Mapping[str, Any] | None = None) -> str | None:
         """Return the first selected ModelInput provider for compatibility."""
         return next(iter(self._selected_model_provider_policy_ids(parameters)), None)
@@ -1652,6 +1665,15 @@ class Component(CustomComponent):
         )
         for provider_id in provider_ids:
             snapshot.require(provider_id)
+        effective_parameters = parameters if parameters is not None else getattr(self, "_parameters", None)
+        legacy_provider_id = self._legacy_agent_llm_provider_id(effective_parameters)
+        # Agents read that dropdown only while no ModelInput is selected; it then picks their language model.
+        if (
+            legacy_provider_id
+            and legacy_provider_id in provider_ids
+            and not (effective_parameters.get("model") if isinstance(effective_parameters, Mapping) else None)
+        ):
+            snapshot.require_model_type(legacy_provider_id, "llm")
         if standalone_provider_id:
             model_names, model_type = self._standalone_model_policy_selection(parameters)
             for model_name in model_names:
