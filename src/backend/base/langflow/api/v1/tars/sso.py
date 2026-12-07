@@ -10,9 +10,17 @@ workspace without its password (LibreChat audits every such switch).
 Every sign-in also records who is operating the browser (the ticket's ``sub``) in an
 actor cookie, so TARS components run from the canvas act for that person — see
 ``langflow.services.tars.actor``. ``/api/v1/tars/logout`` clears it with the session.
+
+Langflow opened at its own address signs in the same way: the login page sends the browser
+to ``/api/v1/tars/sign-in``, which hands it to LibreChat's ``/workflow/sign-in``; LibreChat
+(signing its user in first if need be) asks for a ticket and sends the browser back to
+``/api/v1/tars/sso`` with it, and ``next`` brings them to the page they first asked for.
 """
 
 from __future__ import annotations
+
+import os
+from urllib.parse import quote
 
 from fastapi import APIRouter, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -38,6 +46,11 @@ from langflow.services.tars.ticket import (
 )
 
 router = APIRouter(tags=["TARS"], include_in_schema=False)
+
+# LibreChat as the browser reaches it, for the login page to send people to. Not
+# ``TARS_LIBRECHAT_URL``, which is where Langflow's own server reaches LibreChat (inside a
+# container a service name no browser can resolve).
+LIBRECHAT_PUBLIC_URL_ENV = "TARS_LIBRECHAT_PUBLIC_URL"
 
 _EXPIRED = (status.HTTP_401_UNAUTHORIZED, "登入連結已失效，請回到主畫面重新開啟 Workflow。")  # noqa: RUF001
 _INACTIVE = (status.HTTP_403_FORBIDDEN, "此帳號已停用，無法進入 Workflow。")  # noqa: RUF001
@@ -138,8 +151,44 @@ def _set_session_cookies(response: Response, tokens: dict, user: User, actor_tar
     )
 
 
+def _safe_next(next_path: str | None) -> str:
+    """A path inside Langflow to land on after sign-in; anything else (another host included) is ``/``."""
+    path = (next_path or "").strip()
+    if not path.startswith("/") or path.startswith("//") or "\\" in path or "://" in path:
+        return "/"
+    return path
+
+
+def _librechat_url() -> str | None:
+    """LibreChat's address when Langflow can sign people in through it; None otherwise."""
+    url = os.getenv(LIBRECHAT_PUBLIC_URL_ENV, "").strip().rstrip("/")
+    if not url:
+        return None
+    try:
+        ticket_secret()
+    except TicketNotConfiguredError:
+        return None
+    return url
+
+
+@router.get("/sign-in/status")
+async def sign_in_status() -> dict[str, bool]:
+    """Whether the login page should send people to TARS rather than ask for a Langflow password."""
+    return {"enabled": _librechat_url() is not None}
+
+
+@router.get("/sign-in")
+async def sign_in_through_librechat(next: str | None = None) -> Response:  # noqa: A002 - the query parameter's name
+    """Send the browser to LibreChat, which signs its user in and comes back here with a ticket."""
+    librechat = _librechat_url()
+    if librechat is None:
+        return _failure(_NOT_CONFIGURED)
+    target = f"{librechat}/workflow/sign-in?next={quote(_safe_next(next), safe='')}"
+    return RedirectResponse(target, status_code=status.HTTP_302_FOUND, headers={"Cache-Control": "no-store"})
+
+
 @router.get("/sso")
-async def sign_in_with_ticket(ticket: str, db: DbSession) -> Response:
+async def sign_in_with_ticket(ticket: str, db: DbSession, next: str | None = None) -> Response:  # noqa: A002
     try:
         secret = ticket_secret()
         claims = decode_ticket(ticket, secret)
@@ -176,7 +225,9 @@ async def sign_in_with_ticket(ticket: str, db: DbSession) -> Response:
     await get_variable_service().initialize_user_variables(user.id, db)
     await get_or_create_default_folder(db, user.id)
 
-    response = RedirectResponse("/", status_code=status.HTTP_302_FOUND, headers={"Cache-Control": "no-store"})
+    response = RedirectResponse(
+        _safe_next(next), status_code=status.HTTP_302_FOUND, headers={"Cache-Control": "no-store"}
+    )
     _set_session_cookies(response, tokens, user, actor_tars_id=claims.tars_id, secret=secret)
     return response
 

@@ -556,6 +556,11 @@ def get_lifespan(*, fix_migration=False, version=None):
                     except Exception as e:  # noqa: BLE001
                         await logger.awarning(f"Failed to initialize agentic global variables: {e}")
 
+            # TARS: flows saved under plain TARS move to the maker groups (a no-op once done).
+            from langflow.services.tars.regroup import regroup_saved_flows_on_startup
+
+            await regroup_saved_flows_on_startup()
+
             current_time = asyncio.get_event_loop().time()
             await logger.adebug("Starting telemetry service")
             telemetry_service.start()

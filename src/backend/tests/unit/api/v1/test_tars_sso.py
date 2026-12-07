@@ -279,3 +279,58 @@ async def test_logout_ends_the_session_and_forgets_the_operator(client: AsyncCli
         assert any(header.startswith(f"{name}=") and "Max-Age=0" in header for header in cleared), name
     client.cookies.clear()
     assert (await client.get("api/v1/users/whoami")).status_code in (401, 403)
+
+
+# --- Langflow opened at its own address signs in through LibreChat ---------------------------
+
+LIBRECHAT = "http://librechat.test:3080"
+
+
+@pytest.fixture
+def librechat_url(monkeypatch):
+    monkeypatch.setenv("TARS_LIBRECHAT_PUBLIC_URL", f"{LIBRECHAT}/")
+
+
+@pytest.mark.usefixtures("sso_secret")
+async def test_sign_in_lands_on_the_page_first_asked_for(client: AsyncClient):
+    client.cookies.clear()
+    response = await client.get(SSO_URL, params={"ticket": make_ticket(), "next": "/flow/abc?tab=1"})
+
+    assert response.status_code == 302
+    assert response.headers["location"] == "/flow/abc?tab=1"
+
+
+@pytest.mark.usefixtures("sso_secret")
+@pytest.mark.parametrize("next_path", ["https://evil.test/x", "//evil.test/x", "/\\evil.test", "flows", ""])
+async def test_sign_in_never_leaves_langflow(client: AsyncClient, next_path: str):
+    client.cookies.clear()
+    response = await client.get(SSO_URL, params={"ticket": make_ticket(), "next": next_path})
+
+    assert response.headers["location"] == "/"
+
+
+@pytest.mark.usefixtures("sso_secret", "librechat_url")
+async def test_the_login_page_is_sent_to_librechat_with_where_to_come_back(client: AsyncClient):
+    status = await client.get("api/v1/tars/sign-in/status")
+    assert status.json() == {"enabled": True}
+
+    response = await client.get("api/v1/tars/sign-in", params={"next": "/flow/abc"})
+
+    assert response.status_code == 302
+    assert response.headers["location"] == f"{LIBRECHAT}/workflow/sign-in?next=%2Fflow%2Fabc"
+    assert response.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.usefixtures("librechat_url")
+async def test_signing_in_through_librechat_needs_the_ticket_secret(client: AsyncClient, monkeypatch):
+    monkeypatch.delenv(TICKET_SECRET_ENV, raising=False)
+
+    assert (await client.get("api/v1/tars/sign-in/status")).json() == {"enabled": False}
+    assert (await client.get("api/v1/tars/sign-in")).status_code == 503
+
+
+@pytest.mark.usefixtures("sso_secret")
+async def test_signing_in_through_librechat_needs_its_address(client: AsyncClient, monkeypatch):
+    monkeypatch.delenv("TARS_LIBRECHAT_PUBLIC_URL", raising=False)
+
+    assert (await client.get("api/v1/tars/sign-in/status")).json() == {"enabled": False}
