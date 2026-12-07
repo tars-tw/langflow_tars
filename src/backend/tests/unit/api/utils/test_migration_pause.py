@@ -273,6 +273,8 @@ READS = frozenset(
         "/api/v1/tars/mcp/streamable/",
         "/api/v1/tars/output-files/{flow_id}/{file_name}",
         "/api/v1/tars/projects",
+        "/api/v1/tars/sign-in",
+        "/api/v1/tars/sign-in/status",
         "/api/v1/task/{_task_id}",
         "/api/v1/triggers",
         "/api/v1/triggers/ingress/{provider}/{public_id}",
