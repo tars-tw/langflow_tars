@@ -1,5 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render as renderOnly, screen } from "@testing-library/react";
 import type { AxiosError } from "axios";
+import type { ReactElement } from "react";
 import { APP_NAME } from "@/customization/config-constants";
 import { customShouldSkipAuthRefresh } from "../../utils/custom-should-skip-auth-refresh";
 import { CustomAdminPageMenuItem } from "../custom-admin-page-menu-item";
@@ -10,7 +12,20 @@ import CustomLoginSsoOptions from "../custom-login-sso-options";
 import CustomResourceShareAction from "../custom-resource-share-action";
 import CustomSettingsPasswordFormGate from "../custom-settings-password-form-gate";
 
+/** TARS sign-in is off here (the server says so), which keeps the OSS seams as they were. */
+const render = (ui: ReactElement) =>
+  renderOnly(
+    <QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>,
+  );
+
 describe("OSS auth customization seams", () => {
+  beforeEach(() => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ enabled: false }),
+    }) as unknown as typeof fetch;
+  });
+
   it("does not render admin navigation", () => {
     const { container } = render(
       <CustomAdminPageMenuItem onNavigate={jest.fn()} />,
@@ -31,7 +46,7 @@ describe("OSS auth customization seams", () => {
     expect(screen.getByText(APP_NAME)).toBeInTheDocument();
   });
 
-  it("passes signup prompt children through", () => {
+  it("passes signup prompt children through", async () => {
     render(
       <CustomLoginSignupPrompt>
         <p>Don't have an account? Sign Up</p>
@@ -39,7 +54,7 @@ describe("OSS auth customization seams", () => {
     );
 
     expect(
-      screen.getByText("Don't have an account? Sign Up"),
+      await screen.findByText("Don't have an account? Sign Up"),
     ).toBeInTheDocument();
   });
 

@@ -589,6 +589,11 @@ def get_lifespan(*, fix_migration=False, version=None, plugin_hooks=None):
                     except Exception as e:  # noqa: BLE001
                         await logger.awarning(f"Failed to initialize agentic global variables: {e}")
 
+            # TARS: flows saved under plain TARS move to the maker groups (a no-op once done).
+            from langflow.services.tars.regroup import regroup_saved_flows_on_startup
+
+            await regroup_saved_flows_on_startup()
+
             current_time = asyncio.get_event_loop().time()
             await logger.adebug("Starting telemetry service")
             telemetry_service.start()
@@ -1093,7 +1098,11 @@ def create_app():
         raise RuntimeError(msg)
 
     from langflow.services.tars.authorization import activate_tars_authorization
-    from langflow.services.tars.models import register_tars_model_provider
+    from langflow.services.tars.models import (
+        register_tars_model_provider,
+        start_maker_group_retry,
+        stop_maker_group_retry,
+    )
 
     # Before any model picker is built, so TARS is in the provider tables every worker serves.
     register_tars_model_provider()
@@ -1101,6 +1110,10 @@ def create_app():
     # hook, since initialize_services() puts the OSS authorization service back during startup.
     if activate_tars_authorization not in _enterprise_lifespan_hooks["startup"]:
         _enterprise_lifespan_hooks["startup"].append(activate_tars_authorization)
+    # When pwc_tars or LiteLLM was not up yet above, the model groups are added once they answer.
+    if start_maker_group_retry not in _enterprise_lifespan_hooks["startup"]:
+        _enterprise_lifespan_hooks["startup"].append(start_maker_group_retry)
+        _enterprise_lifespan_hooks["shutdown"].append(stop_maker_group_retry)
 
     from langflow.utils.version import get_version_info
 

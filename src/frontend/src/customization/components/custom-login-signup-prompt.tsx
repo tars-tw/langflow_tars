@@ -1,14 +1,17 @@
 import type { ReactNode } from "react";
+import { useTarsSignIn } from "@/customization/hooks/use-tars-sign-in";
 
 export interface CustomLoginSignupPromptProps {
   children: ReactNode;
 }
 
-// OSS no-op: always shows the "Don't have an account? Sign Up" block.
-// Downstream overlays (e.g. Enterprise) can return null to suppress public
-// self-registration on the login page while leaving the OSS route intact.
+// TARS: accounts come from TARS sign-in, so there is no self-registration to offer while it is on.
 export default function CustomLoginSignupPrompt({
   children,
 }: CustomLoginSignupPromptProps) {
+  const { enabled } = useTarsSignIn();
+  if (enabled) {
+    return null;
+  }
   return <>{children}</>;
 }

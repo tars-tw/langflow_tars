@@ -324,6 +324,8 @@
   "auth.passwordPlaceholder": "Parola",
   "auth.passwordRequired": "Parolanızı girin",
   "auth.signInButton": "Giriş yap",
+  "auth.tarsSignIn": "TARS ile giriş yap",
+  "auth.tarsRedirecting": "TARS üzerinden giriş yapılıyor…",
   "auth.upgradeRecoveryHint": "Otomatik girişten yükselttiyseniz LANGFLOW_SUPERUSER_PASSWORD ayarlı olsa bile mevcut bir hesap kendi parolasını koruyabilir. Sunucu başlatma günlüğünü kontrol edin ve kurtarma kılavuzunu izleyin.",
   "auth.upgradeRecoveryLink": "Yükseltmeden sonra erişimi kurtarın",
   "auth.noAccount": "Hesabınız yok mu?",
