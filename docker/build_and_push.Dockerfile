@@ -6,6 +6,10 @@
 ARG UV_VERSION=0.10.4
 ARG PYTHON_IMAGE=registry.access.redhat.com/ubi10/python-314-minimal
 ARG NODE_VERSION=24.21.0
+# Libraries that TARS custom components import at run time but Langflow itself
+# does not depend on: python-pptx reads .pptx decks, pypdfium2 renders PDF pages.
+# Installed into every image target after its venv is built (see each builder).
+ARG TARS_COMPONENT_PACKAGES="python-pptx==1.0.2 pypdfium2==5.15.2"
 
 FROM ghcr.io/astral-sh/uv:${UV_VERSION} AS uv-installer
 
@@ -133,6 +137,11 @@ RUN python3.14 /tmp/install_release_wheels.py /tmp/release-artifacts \
     --frontend-source /app/src/backend/base/langflow/frontend \
     && sh /tmp/build_lxml.sh
 
+ARG TARS_COMPONENT_PACKAGES
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install --python /app/.venv/bin/python $TARS_COMPONENT_PACKAGES \
+    && uv pip check --python /app/.venv/bin/python
+
 FROM full-dependencies AS full-builder
 
 ARG MAIN_VERSION=""
@@ -168,6 +177,11 @@ RUN python3.14 /tmp/install_release_wheels.py /tmp/release-artifacts \
     --frontend-source /app/src/backend/base/langflow/frontend \
     && sh /tmp/build_lxml.sh
 
+ARG TARS_COMPONENT_PACKAGES
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install --python /app/.venv/bin/python $TARS_COMPONENT_PACKAGES \
+    && uv pip check --python /app/.venv/bin/python
+
 FROM full-builder AS full-bundles-builder
 
 # The expanded image is an explicit opt-in tier. Re-syncing with the root
@@ -183,6 +197,12 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     && uv pip check --python /app/.venv/bin/python \
     && /app/.venv/bin/python -c 'import importlib.metadata as m; from packaging.requirements import Requirement; names = {d.metadata["Name"].lower() for d in m.distributions()}; requirements = [Requirement(value) for value in (m.requires("langflow") or ())]; required = {requirement.name.lower() for requirement in requirements if requirement.marker is not None and requirement.marker.evaluate({"extra": "bundles"})}; missing = sorted(required - names); assert not missing, f"full-bundles image is missing distributions: {missing}"' \
     && sh /tmp/build_lxml.sh
+
+# The exact re-sync above drops packages outside the lock, so add them again.
+ARG TARS_COMPONENT_PACKAGES
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip install --python /app/.venv/bin/python $TARS_COMPONENT_PACKAGES \
+    && uv pip check --python /app/.venv/bin/python
 
 ################################
 # SHARED RUNTIME
