@@ -2,10 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { AxiosError } from "axios";
 import type { ChangeEvent } from "react";
 import { useState } from "react";
-import {
-  FS_ERROR_TEXT,
-  SN_ERROR_TEXT,
-} from "@/constants/file-upload-constants";
+import { SN_ERROR_TEXT } from "@/constants/file-upload-constants";
 import { useChatFileUpload } from "@/shared/hooks/use-chat-file-upload";
 import type { FilePreviewType } from "@/types/components";
 
@@ -241,7 +238,10 @@ describe("useChatFileUpload", () => {
     expect(mutateMock).not.toHaveBeenCalled();
     expect(setErrorDataMock).toHaveBeenCalledWith({
       title: "Error uploading file",
-      list: [FS_ERROR_TEXT, SN_ERROR_TEXT],
+      list: [
+        "Please ensure your file has one of the following extensions:",
+        SN_ERROR_TEXT,
+      ],
     });
   });
 
