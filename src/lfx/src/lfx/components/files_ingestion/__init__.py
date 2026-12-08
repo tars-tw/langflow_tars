@@ -5,17 +5,20 @@ from typing import TYPE_CHECKING, Any
 from lfx.components._importing import import_mod
 
 if TYPE_CHECKING:
+    from .excel_analysis import ExcelAnalysisComponent
     from .file_content_retriever import FileContentRetrieverComponent
     from .file_description_generator import FileDescriptionGeneratorComponent
     from .merge_flows import MergeFlowsComponent
 
 _dynamic_imports = {
+    "ExcelAnalysisComponent": "excel_analysis",
     "FileContentRetrieverComponent": "file_content_retriever",
     "FileDescriptionGeneratorComponent": "file_description_generator",
     "MergeFlowsComponent": "merge_flows",
 }
 
 __all__ = [
+    "ExcelAnalysisComponent",
     "FileContentRetrieverComponent",
     "FileDescriptionGeneratorComponent",
     "MergeFlowsComponent",

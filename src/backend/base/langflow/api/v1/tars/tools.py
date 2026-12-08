@@ -33,6 +33,7 @@ import anyio
 from anyio.abc import TaskStatus
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from lfx.base.mcp.util import sanitize_mcp_name
+from lfx.base.tars.context import LibreChatCall, librechat_call
 from lfx.log.logger import logger
 from mcp import types
 from mcp.server import Server
@@ -274,9 +275,10 @@ class TarsMCPServer:
             raise ValueError(msg)
         # The flow runs as its owner, who is also the caller of record: LibreChat's system
         # credential vouches for the chatting user, so this is not an anonymous public call.
-        arguments = await _with_librechat_files(tool, arguments)
+        arguments, librechat = await _with_librechat_files(tool, arguments)
         user_token = current_user_ctx.set(tool.owner_user)
         caller_token = authenticated_caller_ctx.set(tool.owner_user.id)
+        call_token = librechat_call.set(librechat)
         try:
             return await handle_call_tool(
                 name=tool.project_tool_name,
@@ -286,6 +288,7 @@ class TarsMCPServer:
                 is_action=True,
             )
         finally:
+            librechat_call.reset(call_token)
             authenticated_caller_ctx.reset(caller_token)
             current_user_ctx.reset(user_token)
 
@@ -310,20 +313,43 @@ class TarsMCPServer:
 _mcp_server: TarsMCPServer | None = None
 
 
-async def _with_librechat_files(tool: TarsTool, arguments: dict) -> dict:
+async def _with_librechat_files(tool: TarsTool, arguments: dict) -> tuple[dict, LibreChatCall | None]:
     """The call's arguments with LibreChat's file references swapped for the staged files.
 
     ``files`` is never taken from the caller: it names server paths, so only the staged LibreChat
     attachments go there, and only for a flow that opted in by putting Chat Input's Files on the node.
+    Also returns the LibreChat call the flow run serves (its ``call`` id and each staged file's
+    ``file_id``), which the run's components log with; ``None`` when LibreChat sent no files.
     """
     arguments = dict(arguments or {})
     refs = parse_refs(arguments.pop(WORKFLOW_FILES_ARGUMENT, None))
     arguments.pop(FILES_FIELD, None)
-    if refs and accepts_files(json_schema_from_flow(tool.flow)):
-        keys = await stage_librechat_files(tool.flow.id, refs)
-        if keys:
-            arguments[FILES_FIELD] = keys
-    return arguments
+    if not refs:
+        return arguments, None
+    call = refs[0].call
+    flow_name = " ".join(str(tool.flow.name).split())
+    head = f"[tars-files] call={call} flow={tool.flow.id} name={flow_name}"
+    try:
+        flow_schema = json_schema_from_flow(tool.flow)
+    except Exception as e:  # noqa: BLE001 - a malformed flow schema must not drop the whole tool call before handling
+        await logger.awarning(f"{head} could not derive flow schema, skipping attachments: {type(e).__name__}: {e!s}")
+        return arguments, LibreChatCall(call=call)
+    if not accepts_files(flow_schema):
+        names = ", ".join(f"{ref.id}:{ref.filename}" for ref in refs)
+        await logger.awarning(
+            f"{head} received {len(refs)} attachment(s) but the flow's Chat Input does not show its Files "
+            f"field, so none were staged: {names}"
+        )
+        return arguments, LibreChatCall(call=call)
+    await logger.ainfo(f"{head} received {len(refs)} attachment(s)")
+    try:
+        staged = await stage_librechat_files(tool.flow.id, refs)
+    except Exception as e:  # noqa: BLE001 - staging is per-file fail-soft; anything else still lets the flow run
+        await logger.awarning(f"{head} could not stage attachments, running without them: {type(e).__name__}: {e!s}")
+        return arguments, LibreChatCall(call=call)
+    if staged:
+        arguments[FILES_FIELD] = [item.key for item in staged]
+    return arguments, LibreChatCall(call=call, file_ids={item.name: item.ref.id for item in staged})
 
 
 def get_tars_mcp_server() -> TarsMCPServer:

@@ -21,6 +21,7 @@ from lfx.utils.file_path_security import (
     enforce_local_file_access,
     is_local_file_access_restricted,
 )
+from lfx.utils.schemas import SPREADSHEET_FILE_TYPES
 
 
 class ChatInput(ChatComponent):
@@ -77,7 +78,8 @@ class ChatInput(ChatComponent):
         FileInput(
             name="files",
             display_name="Files",
-            file_types=TEXT_FILE_TYPES + IMG_FILE_TYPES,
+            # TARS: include xlsx / xls so canvas ChatInput also accepts Excel workbooks.
+            file_types=TEXT_FILE_TYPES + IMG_FILE_TYPES + list(SPREADSHEET_FILE_TYPES),
             info="Files to be sent with the message.",
             advanced=True,
             is_list=True,

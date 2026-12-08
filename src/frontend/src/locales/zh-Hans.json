@@ -352,7 +352,7 @@
   "canvas.zoomToFit": "縮放至符合畫面",
   "canvasControls.expandAll": "全部展開",
   "canvasControls.minimizeAll": "全部最小化",
-  "chat.attachFileTooltip": "附加檔案（圖片、PDF、CSV、DOCX、TXT、MD、JSON、YAML、XML、HTML、程式碼檔案）",
+  "chat.attachFileTooltip": "附加檔案（圖片、PDF、CSV、XLSX、XLS、DOCX、TXT、MD、JSON、YAML、XML、HTML、程式碼檔案）",
   "chat.cancelRename": "取消重新命名",
   "chat.cannotOpenDescription": "這不是一個聊天流程。",
   "chat.cannotOpenTitle": "無法開啟聊天",

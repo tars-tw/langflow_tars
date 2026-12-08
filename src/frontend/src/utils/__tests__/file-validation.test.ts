@@ -86,5 +86,18 @@ describe("file-validation", () => {
       });
       expect(isAllowedChatAttachmentFile(file)).toBe(true);
     });
+
+    it("allows Excel workbooks for Excel 資料分析", () => {
+      const xlsx = new File(["PK"], "sales.xlsx", {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const xls = new File(["test"], "sales.xls", {
+        type: "application/vnd.ms-excel",
+      });
+      const untyped = new File(["PK"], "sales.xlsx", { type: "" });
+      expect(isAllowedChatAttachmentFile(xlsx)).toBe(true);
+      expect(isAllowedChatAttachmentFile(xls)).toBe(true);
+      expect(isAllowedChatAttachmentFile(untyped)).toBe(true);
+    });
   });
 });
