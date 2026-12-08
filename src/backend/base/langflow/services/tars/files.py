@@ -1,6 +1,6 @@
 """The attachments LibreChat sends with a Workflow tool call, staged where the flow's Chat Input reads them.
 
-LibreChat adds ``__librechat_files`` (``[{id, filename, path}]``) to every Workflow tool call; ``path`` is a
+LibreChat adds ``__librechat_files`` (``[{id, filename, path, call?}]``) to every Workflow tool call; ``path`` is a
 short-lived signed reference relative to LibreChat's origin, which is this deployment's
 ``TARS_LIBRECHAT_URL`` and never a host named by the call. A flow receives the files only once it opts in
 by putting Chat Input's Files field on the node, which is also what puts ``files`` into its input schema;
@@ -47,6 +47,7 @@ MARKER_PREFIX = ".librechat-"
 MAX_NAME_LENGTH = 200
 MAX_NAME_ATTEMPTS = 50
 _FILE_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+_CALL_ID = re.compile(r"[\w.:-]{1,128}", re.ASCII)
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,19 @@ class LibreChatFileRef:
     id: str
     filename: str
     path: str
+    call: str = "-"
+    """The LibreChat tool call the reference was minted for; for the logs only."""
+
+
+@dataclass(frozen=True)
+class StagedFile:
+    ref: LibreChatFileRef
+    key: str
+    """``<flow id>/<name>``, as Chat Input's Files field takes it."""
+
+    @property
+    def name(self) -> str:
+        return self.key.rsplit("/", 1)[-1]
 
 
 def accepts_files(input_schema: dict) -> bool:
@@ -81,14 +95,17 @@ def parse_refs(value: Any) -> list[LibreChatFileRef]:
             continue
         if not isinstance(path, str) or not path.startswith(f"{REF_PATH_PREFIX}{file_id}?"):
             continue
-        refs.append(LibreChatFileRef(id=file_id, filename=safe_file_name(filename, file_id), path=path))
+        call = item.get("call")
+        call = call if isinstance(call, str) and _CALL_ID.fullmatch(call) else "-"
+        refs.append(LibreChatFileRef(id=file_id, filename=safe_file_name(filename, file_id), path=path, call=call))
     return refs
 
 
 def safe_file_name(name: Any, fallback: str) -> str:
     """A single storage segment keeping the original name as far as Langflow's storage keys allow."""
     base = name.replace("\\", "/").rsplit("/", 1)[-1] if isinstance(name, str) else ""
-    base = re.sub(r"\.{2,}", ".", base.replace("\x00", "")).strip()
+    base = re.sub(r"[\x00\r\n]+", "", base)
+    base = re.sub(r"\.{2,}", ".", base).strip()
     if not base or base == "." or base.startswith(MARKER_PREFIX):
         return fallback
     if len(base) <= MAX_NAME_LENGTH:
@@ -130,8 +147,8 @@ def _publish(flow_dir: Path, ref: LibreChatFileRef, data: bytes) -> str | None:
     digest = hashlib.sha256(data).hexdigest()
     flow_dir.mkdir(parents=True, exist_ok=True)
     tmp = flow_dir / f"{MARKER_PREFIX}{ref.id}.{os.getpid()}.{time.monotonic_ns()}.part"
-    tmp.write_bytes(data)
     try:
+        tmp.write_bytes(data)
         for name in _candidate_names(ref.filename):
             target = flow_dir / name
             try:
@@ -185,37 +202,52 @@ def _http_client() -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=DOWNLOAD_TIMEOUT_SECONDS, follow_redirects=False)
 
 
-async def stage_librechat_files(flow_id: UUID | str, refs: list[LibreChatFileRef]) -> list[str]:
-    """Downloads the referenced files into the flow's storage; returns their ``<flow id>/<name>`` keys.
+def _download_failure(error: Exception) -> str:
+    if isinstance(error, httpx.HTTPStatusError):
+        return f"LibreChat answered {error.response.status_code}"
+    if isinstance(error, httpx.TimeoutException):
+        return f"timed out after {DOWNLOAD_TIMEOUT_SECONDS:g}s"
+    return f"{type(error).__name__}: {error!s}"
 
-    Fail-soft per file: one that cannot be fetched is left out (and logged), so the flow still runs and
-    says what it is missing rather than the whole call failing.
+
+async def stage_librechat_files(flow_id: UUID | str, refs: list[LibreChatFileRef]) -> list[StagedFile]:
+    """Downloads the referenced files into the flow's storage; returns each staged file with its reference.
+
+    Fail-soft per file: one that cannot be fetched is left out (and logged with the LibreChat ``call`` and
+    ``file_id``, so the line matches LibreChat's own log of the download), so the flow still runs and says
+    what it is missing rather than the whole call failing.
     """
     if not refs:
         return []
+    call = refs[0].call
+    head = f"[tars-files] call={call} flow={flow_id}"
     base_url = os.getenv(LIBRECHAT_URL_ENV, "").strip().rstrip("/")
     if not base_url:
-        await logger.awarning(f"LibreChat attachments ignored: {LIBRECHAT_URL_ENV} is not set")
+        await logger.awarning(f"{head} LibreChat attachments ignored: {LIBRECHAT_URL_ENV} is not set")
         return []
     if str(get_settings_service().settings.storage_type).lower() == "s3":
-        await logger.awarning("LibreChat attachments ignored: only local storage is supported")
+        await logger.awarning(f"{head} LibreChat attachments ignored: only local storage is supported")
         return []
 
     flow_dir = Path(str(get_storage_service().data_dir)) / str(flow_id)
     max_bytes = _env_int(MAX_BYTES_ENV, DEFAULT_MAX_BYTES)
     await anyio.to_thread.run_sync(_purge, flow_dir, _env_int(TTL_ENV, DEFAULT_TTL_SECONDS))
 
-    keys: list[str] = []
+    staged: list[StagedFile] = []
     async with _http_client() as client:
         for ref in refs:
+            started = time.monotonic()
+            file_head = f"{head} file={ref.id} name={ref.filename}"
             try:
                 data = await _download(client, f"{base_url}{ref.path}", max_bytes)
                 name = await anyio.to_thread.run_sync(_publish, flow_dir, ref, data)
             except (httpx.HTTPError, OSError, ValueError) as e:
-                await logger.awarning(f"LibreChat attachment {ref.id} not staged: {e!s}")
+                await logger.awarning(f"{file_head} not staged: {_download_failure(e)}")
                 continue
             if name is None:
-                await logger.awarning(f"LibreChat attachment {ref.id} not staged: no free file name")
+                await logger.awarning(f"{file_head} not staged: no free file name")
                 continue
-            keys.append(f"{flow_id}/{name}")
-    return keys
+            elapsed_ms = int((time.monotonic() - started) * 1000)
+            await logger.ainfo(f"{file_head} staged as {name} bytes={len(data)} ms={elapsed_ms}")
+            staged.append(StagedFile(ref=ref, key=f"{flow_id}/{name}"))
+    return staged

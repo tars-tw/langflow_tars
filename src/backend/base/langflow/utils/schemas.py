@@ -8,6 +8,10 @@ from lfx.utils.constants import MESSAGE_SENDER_AI, MESSAGE_SENDER_NAME_AI
 from pydantic import BaseModel, field_validator, model_validator
 from typing_extensions import TypedDict
 
+# TARS: spreadsheets LibreChat hands a flow for Excel 資料分析. Recognized as a file type so a
+# message carrying one validates; not in TEXT_FILE_TYPES, so never read into the prompt as text.
+SPREADSHEET_FILE_TYPES = ("xlsx", "xls")
+
 
 class File(TypedDict):
     """File schema."""
@@ -62,6 +66,8 @@ class ChatOutputResponse(BaseModel):
                     file_types = set(TEXT_FILE_TYPES + IMG_FILE_TYPES)
                     if extension and extension in file_types:
                         type_ = extension
+                    elif extension.lower() in SPREADSHEET_FILE_TYPES:
+                        type_ = extension.lower()
                     else:
                         for file_type in file_types:
                             if file_type in path:
