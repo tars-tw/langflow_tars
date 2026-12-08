@@ -50,6 +50,7 @@ from lfx.base.models.unified_models import (
     handle_model_input_update,
 )
 from lfx.base.models.watsonx_constants import IBM_WATSONX_URLS
+from lfx.base.tars.spreadsheets import equip_agent_excel_tools
 from lfx.components.agentics.helpers.model_config import validate_model_selection
 from lfx.components.helpers import CalculatorComponent, CurrentDateComponent
 from lfx.components.langchain_utilities.ibm_granite_handler import is_watsonx_model
@@ -317,6 +318,22 @@ class AgentComponent(ToolApprovalMixin, ToolCallingAgentComponent):
             ),
             value=True,
         ),
+        # TARS: Excel 資料分析 (lfx/base/tars/spreadsheets.py); keep as its own input.
+        BoolInput(
+            name="add_excel_analysis_tools",
+            display_name="Excel 資料分析",
+            advanced=True,
+            info=(
+                "開啟後，訊息附有 Excel（.xlsx、.xls）或 CSV 檔時，自動加入「查看表格內容」（excel_list_tables）"  # noqa: RUF001
+                "與「查詢表格資料」（excel_run_query）工具，讓 Agent 用 SQL 查詢、篩選、加總與比較資料。"  # noqa: RUF001
+                "同一段對話中先前附加的檔案也會一併讀取，追問時不必重新上傳。"  # noqa: RUF001
+                "聊天輸入（Chat Input）須直接連接 Agent，並在聊天輸入的「參數」（Parameters）開啟"  # noqa: RUF001
+                "「檔案」（Files）欄位。若沒有直接連接（例如中間經過其他元件），"  # noqa: RUF001
+                "請改用獨立的「Excel 資料分析」元件來進行 Excel 分析，"  # noqa: RUF001
+                "位置在元件側邊欄的「套件組」（Bundles）→「File Processing」。"  # noqa: RUF001
+            ),
+            value=True,
+        ),
     ]
     outputs = [
         Output(name="response", display_name="Response", method="message_response"),
@@ -491,6 +508,15 @@ class AgentComponent(ToolApprovalMixin, ToolCallingAgentComponent):
             # Duplicate tool names are rejected by Anthropic/Gemini with HTTP 400.
             if not any(getattr(t, "name", None) == calculator_tool.name for t in self.tools):
                 self.tools.append(calculator_tool)
+
+        # TARS: Excel 資料分析 for spreadsheet attachments; keep as its own statement.
+        self.tools = equip_agent_excel_tools(
+            enabled=getattr(self, "add_excel_analysis_tools", True),
+            input_value=self.input_value,
+            tools=self.tools,
+            history=self.chat_history,
+            notify=lambda notice: self.log(notice, name="Excel 資料分析"),
+        )
 
         # Set shared callbacks for tracing the tools used by the agent
         self.set_tools_callbacks(self.tools, self._get_shared_callbacks())

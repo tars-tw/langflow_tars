@@ -164,7 +164,7 @@
   "chat.noSpeechDetected": "No speech was detected. Please try again.",
   "chat.failedToStartSpeechRecognition": "Failed to start speech recognition. Please try again.",
   "chat.dropHere": "Drop here",
-  "chat.attachFileTooltip": "Attach file (images, pdf, csv, docx, txt, md, json, yaml, xml, html, code files)",
+  "chat.attachFileTooltip": "Attach file (images, pdf, csv, xlsx, xls, docx, txt, md, json, yaml, xml, html, code files)",
   "chat.inspectSessionDescription": "Inspect and edit all messages of the session.",
   "flow.buildSuccess": "Built successfully ✨",
   "flow.buildStatus": "Build to validate status.",
