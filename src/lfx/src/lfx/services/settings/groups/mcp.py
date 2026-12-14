@@ -80,8 +80,12 @@ class McpSettings(BaseModel):
     multi-tenant serving tier. Default True preserves compatibility for clients that
     still speak SSE; Streamable HTTP is unaffected either way.
     Env var: LANGFLOW_MCP_SSE_ENABLED."""
-    mcp_server_enable_progress_notifications: bool = False
-    """If set to False, Langflow will not send progress notifications in the MCP server."""
+    mcp_server_enable_progress_notifications: bool = True
+    """If set to False, Langflow will not send progress notifications in the MCP server.
+
+    TARS fork: on by default (upstream: False). A client that resets its request timeout on progress
+    (LibreChat's Workflow tools) can then run a flow longer than that timeout. A call without a
+    progress token gets none. Env var: LANGFLOW_MCP_SERVER_ENABLE_PROGRESS_NOTIFICATIONS."""
 
     # Add projects to MCP servers automatically on creation
     add_projects_to_mcp_servers: bool = True
