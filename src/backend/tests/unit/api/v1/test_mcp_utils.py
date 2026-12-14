@@ -1,3 +1,4 @@
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
@@ -643,6 +644,9 @@ async def _invoke_handle_call_tool(
     flow_data=None,
     request_variables: dict[str, str] | None = None,
     expected_error: str | None = None,
+    server=None,
+    progress_notifications: bool = False,
+    run_side_effect=None,
 ) -> AsyncMock:
     """Run handle_call_tool with all external deps stubbed; return the simple_run_flow mock.
 
@@ -675,14 +679,14 @@ async def _invoke_handle_call_tool(
         return flow
 
     run_response = SimpleNamespace(outputs=[])
-    simple_run_flow_mock = AsyncMock(return_value=run_response)
+    simple_run_flow_mock = AsyncMock(return_value=run_response, side_effect=run_side_effect)
 
     monkeypatch.setattr(mcp_utils, "get_flow_snake_case", fake_get_flow_snake_case)
     monkeypatch.setattr(mcp_utils, "simple_run_flow", simple_run_flow_mock)
     session = SimpleNamespace(get=AsyncMock(return_value=SimpleNamespace(is_active=True)))
     monkeypatch.setattr(mcp_utils, "with_db_session", lambda operation: operation(session))
-    # Force progress notifications off so the test does not exercise that path.
-    mcp_utils.get_mcp_config().enable_progress_notifications = False
+    monkeypatch.setattr(mcp_utils.get_mcp_config(), "enable_progress_notifications", progress_notifications)
+    server = server or _build_fake_server()
 
     token = mcp_utils.current_user_ctx.set(SimpleNamespace(id="user-1"))
     caller_token = mcp_utils.authenticated_caller_ctx.set(authenticated_caller)
@@ -692,7 +696,7 @@ async def _invoke_handle_call_tool(
             await mcp_utils.handle_call_tool(
                 name="my_flow",
                 arguments=arguments,
-                server=_build_fake_server(),
+                server=server,
                 project_id=project_id,
             )
         else:
@@ -700,7 +704,7 @@ async def _invoke_handle_call_tool(
                 await mcp_utils.handle_call_tool(
                     name="my_flow",
                     arguments=arguments,
-                    server=_build_fake_server(),
+                    server=server,
                     project_id=project_id,
                 )
     finally:
@@ -1598,3 +1602,132 @@ async def test_every_project_published_name_resolves_to_its_own_flow(monkeypatch
         )
         assert resolved is not None, f"the server published {name!r} and then refused it"
         assert resolved.id == flow.id, f"{name!r} resolved to {resolved.id}, not the flow it was published for"
+
+
+class _NoRequestServer:
+    """A server outside any MCP request: the SDK's ``request_context`` raises ``LookupError`` there."""
+
+    @property
+    def request_context(self):
+        raise LookupError
+
+
+def _progress_server(meta, request_id=7, send=None, *, session=True) -> SimpleNamespace:
+    return SimpleNamespace(
+        request_context=SimpleNamespace(
+            meta=meta,
+            request_id=request_id,
+            session=SimpleNamespace(send_progress_notification=send or AsyncMock()) if session else None,
+        )
+    )
+
+
+def _notifications(server) -> list[dict]:
+    return [call.kwargs for call in server.request_context.session.send_progress_notification.await_args_list]
+
+
+async def _run_one_progress_tick(*_args, **_kwargs):
+    """Yield to the event loop so the progress task sends its first tick before the flow returns."""
+    for _ in range(3):
+        await asyncio.sleep(0)
+    return SimpleNamespace(outputs=[])
+
+
+def test_progress_reporter_is_off_when_disabled():
+    server = _progress_server(SimpleNamespace(progressToken="tok"))
+    assert mcp_utils._progress_reporter(server, enabled=False) is None
+
+
+@pytest.mark.parametrize(
+    "server",
+    [
+        _progress_server(None),
+        _progress_server(SimpleNamespace(progressToken=None)),
+        _progress_server(SimpleNamespace(progressToken=True)),
+        _progress_server(SimpleNamespace(progressToken=1.5)),
+        _progress_server(SimpleNamespace(progressToken="tok"), session=False),
+        _NoRequestServer(),
+        SimpleNamespace(),
+    ],
+    ids=["no-meta", "no-token", "bool-token", "float-token", "no-session", "outside-request", "no-context"],
+)
+def test_progress_reporter_is_off_when_progress_cannot_be_reported(server):
+    """None of these may fail the call: it runs without progress instead."""
+    assert mcp_utils._progress_reporter(server, enabled=True) is None
+
+
+@pytest.mark.parametrize(("request_id", "expected"), [(7, "7"), (0, "0"), ("req-7", "req-7"), (None, None)])
+async def test_progress_reporter_names_the_calling_request(request_id, expected):
+    """Id ``0`` must go as ``"0"``: the SDK drops a falsy ``related_request_id`` and the notification is lost."""
+    server = _progress_server(SimpleNamespace(progressToken=0), request_id=request_id)
+    reporter = mcp_utils._progress_reporter(server, enabled=True)
+    await reporter.tick()
+    assert _notifications(server) == [
+        {"progress_token": 0, "progress": 1.0, "total": None, "related_request_id": expected},
+    ]
+
+
+async def test_progress_reporter_increases_and_reports_completion_once():
+    """Each value exceeds the last; completion is ``progress == total`` and nothing follows it."""
+    server = _progress_server(SimpleNamespace(progressToken="tok"))
+    reporter = mcp_utils._progress_reporter(server, enabled=True)
+    await reporter.tick()
+    await reporter.tick()
+    await reporter.finish()
+    await reporter.finish()
+    await reporter.tick()
+    assert [(n["progress"], n["total"]) for n in _notifications(server)] == [(1.0, None), (2.0, None), (3.0, 3.0)]
+    assert reporter.active is False
+
+
+async def test_progress_reporter_goes_inactive_when_the_caller_is_gone():
+    """An undeliverable notification never raises, and the reporter stops so the progress loop can end."""
+    send = AsyncMock(side_effect=RuntimeError("stream closed"))
+    server = _progress_server(SimpleNamespace(progressToken="tok"), send=send)
+    reporter = mcp_utils._progress_reporter(server, enabled=True)
+    await reporter.tick()
+    assert reporter.active is False
+    await reporter.tick()
+    await reporter.finish()
+    send.assert_awaited_once()
+
+
+async def test_handle_call_tool_reports_progress_then_completion_on_the_calling_request(monkeypatch):
+    """The wiring in handle_call_tool, not just the reporter: a rebase back to upstream's call site fails here."""
+    server = _progress_server(SimpleNamespace(progressToken="tok"), request_id=0)
+    await _invoke_handle_call_tool(
+        monkeypatch, {}, server=server, progress_notifications=True, run_side_effect=_run_one_progress_tick
+    )
+    sent = _notifications(server)
+    assert len(sent) >= 2
+    assert {n["related_request_id"] for n in sent} == {"0"}
+    progress = [n["progress"] for n in sent]
+    assert progress == sorted(set(progress)), "progress must strictly increase"
+    assert [n["total"] for n in sent[:-1]] == [None] * (len(sent) - 1)
+    assert sent[-1]["progress"] == sent[-1]["total"]
+
+
+@pytest.mark.parametrize("delivery", ["delivered", "caller-gone"])
+async def test_handle_call_tool_keeps_the_flow_error_when_reporting_completion(monkeypatch, delivery):
+    """A failed flow raises its own error, and completion is attempted once, even when it cannot be delivered."""
+    send = AsyncMock(side_effect=RuntimeError("stream closed")) if delivery == "caller-gone" else AsyncMock()
+    server = _progress_server(SimpleNamespace(progressToken="tok"), send=send)
+    await _invoke_handle_call_tool(
+        monkeypatch,
+        {},
+        server=server,
+        progress_notifications=True,
+        run_side_effect=ValueError("flow exploded"),
+        expected_error="flow exploded",
+    )
+    assert [n["total"] for n in _notifications(server) if n["total"] is not None] == [1.0]
+
+
+@pytest.mark.parametrize(
+    "server",
+    [_progress_server(None), _NoRequestServer()],
+    ids=["no-meta", "outside-request"],
+)
+async def test_handle_call_tool_runs_without_progress_when_none_can_be_sent(monkeypatch, server):
+    simple_run_flow_mock = await _invoke_handle_call_tool(monkeypatch, {}, server=server, progress_notifications=True)
+    simple_run_flow_mock.assert_awaited_once()
