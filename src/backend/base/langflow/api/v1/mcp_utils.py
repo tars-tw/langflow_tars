@@ -356,6 +356,76 @@ async def handle_read_resource(uri: str, project_id: UUID | str | None = None) -
         raise
 
 
+class _ProgressReporter:
+    """Progress notifications for one running tool call, best effort.
+
+    Progress only keeps the caller's timeout from firing, so a notification that cannot be delivered (the caller
+    has gone) never fails or replaces the call's own outcome: it is logged once and the reporter goes inactive.
+    Values count up from 1 with no known total, since MCP requires each to exceed the last however long the flow
+    runs; ``finish`` reports completion once, as ``progress == total``.
+    """
+
+    def __init__(self, session, progress_token: str | int, request_id: str | None) -> None:
+        self._session = session
+        self._progress_token = progress_token
+        self._request_id = request_id
+        self._progress = 0
+        self._closed = False
+
+    @property
+    def active(self) -> bool:
+        return not self._closed
+
+    async def tick(self) -> None:
+        """Reports that the call is still running."""
+        if self._closed:
+            return
+        self._progress += 1
+        await self._send(total=None)
+
+    async def finish(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        self._progress += 1
+        await self._send(total=float(self._progress))
+
+    async def _send(self, *, total: float | None) -> None:
+        try:
+            await self._session.send_progress_notification(
+                progress_token=self._progress_token,
+                progress=float(self._progress),
+                total=total,
+                related_request_id=self._request_id,
+            )
+        except Exception as e:  # noqa: BLE001
+            self._closed = True
+            await logger.adebug(f"MCP progress notification for request {self._request_id} not delivered: {e!s}")
+
+
+def _progress_reporter(server, *, enabled: bool) -> _ProgressReporter | None:
+    """The running tool call's progress reporter, or None when progress is off or cannot be reported.
+
+    A caller that sends no ``_meta`` leaves ``meta`` unset, and a progress token may be ``0``. Each notification
+    names its request: without ``related_request_id`` the SDK sends it on the standalone GET stream, which a
+    stateless server (``/api/v1/tars/mcp``) never opens, so it would be dropped and the caller's timeout would
+    never reset. The id goes as a string because the SDK drops a falsy ``related_request_id`` (a JSON-RPC id of
+    ``0``, the first id a TypeScript client sends); the transport keys its streams by ``str(id)`` anyway.
+    """
+    if not enabled:
+        return None
+    try:
+        context = server.request_context
+    except (LookupError, AttributeError):
+        return None
+    progress_token = getattr(getattr(context, "meta", None), "progressToken", None)
+    session = getattr(context, "session", None)
+    if session is None or isinstance(progress_token, bool) or not isinstance(progress_token, str | int):
+        return None
+    request_id = getattr(context, "request_id", None)
+    return _ProgressReporter(session, progress_token, None if request_id is None else str(request_id))
+
+
 async def handle_call_tool(
     name: str, arguments: dict, server, project_id=None, *, is_action=False
 ) -> list[types.TextContent]:
@@ -428,11 +498,7 @@ async def handle_call_tool(
         # Process inputs
         processed_inputs = dict(arguments)
 
-        # Initial progress notification
-        if mcp_config.enable_progress_notifications and (progress_token := server.request_context.meta.progressToken):
-            await server.request_context.session.send_progress_notification(
-                progress_token=progress_token, progress=0.0, total=1.0
-            )
+        progress = _progress_reporter(server, enabled=bool(mcp_config.enable_progress_notifications))
 
         session_id = processed_inputs.pop("session_id", None) or str(uuid4())
         if is_public_project_call:
@@ -446,27 +512,14 @@ async def handle_call_tool(
             tweaks=tweaks or None,
         )
 
-        async def send_progress_updates(progress_token):
-            try:
-                progress = 0.0
-                while True:
-                    await server.request_context.session.send_progress_notification(
-                        progress_token=progress_token, progress=min(0.9, progress), total=1.0
-                    )
-                    progress += 0.1
-                    await asyncio.sleep(1.0)
-            except asyncio.CancelledError:
-                if mcp_config.enable_progress_notifications:
-                    await server.request_context.session.send_progress_notification(
-                        progress_token=progress_token, progress=1.0, total=1.0
-                    )
-                raise
+        async def send_progress_updates(reporter: _ProgressReporter):
+            while reporter.active:
+                await reporter.tick()
+                await asyncio.sleep(1.0)
 
         collected_results = []
         try:
-            progress_task = None
-            if mcp_config.enable_progress_notifications and server.request_context.meta.progressToken:
-                progress_task = asyncio.create_task(send_progress_updates(server.request_context.meta.progressToken))
+            progress_task = asyncio.create_task(send_progress_updates(progress)) if progress else None
 
             try:
                 # Scope the run to the serving end-user identity exactly as /run and
@@ -531,14 +584,10 @@ async def handle_call_tool(
                     progress_task.cancel()
                     await asyncio.gather(progress_task, return_exceptions=True)
 
-        except Exception:
-            if mcp_config.enable_progress_notifications and (
-                progress_token := server.request_context.meta.progressToken
-            ):
-                await server.request_context.session.send_progress_notification(
-                    progress_token=progress_token, progress=1.0, total=1.0
-                )
-            raise
+        finally:
+            # After the progress task is cancelled, so completion is the last notification on every path.
+            if progress:
+                await progress.finish()
 
     # Over the SSE transport the POST that carries a call answers before the call runs, in the task
     # of the stream. So the call holds a place of its own among the changes a migration pause waits
