@@ -36,7 +36,6 @@ const TEMPLATES: AutorunTemplate[] = [
   {
     name: "Twitter Thread Generator",
     open: "heading",
-    expandChatOutput: true,
     minLength: 100,
     contains: ["langflow"],
   },

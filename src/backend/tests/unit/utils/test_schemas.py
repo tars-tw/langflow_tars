@@ -145,16 +145,17 @@ class TestChatOutputResponse:
         with pytest.raises(ValidationError, match="Files must be a list of dictionaries"):
             ChatOutputResponse(message="Test", files=files, type="text")
 
-    def test_validate_files_unknown_type_raises_error(self):
-        """Test that unknown file type raises validation error."""
-        files = [{"path": "/unknown/file.xyz"}]
-
+    def test_validate_files_unknown_type_falls_back_to_extension(self):
+        """A file of an unlisted type (a generated .pptx, .zip) keeps its extension as its type."""
         with (
             patch("langflow.utils.schemas.TEXT_FILE_TYPES", ["txt"]),
             patch("langflow.utils.schemas.IMG_FILE_TYPES", ["jpg"]),
-            pytest.raises(ValidationError, match="File type is required"),
         ):
-            ChatOutputResponse(message="Test", files=files, type="text")
+            response = ChatOutputResponse(
+                message="Test", files=[{"path": "/unknown/file.XYZ"}, {"path": "/unknown/README"}], type="text"
+            )
+
+        assert [file["type"] for file in response.files] == ["xyz", "file"]
 
     def test_validate_files_empty_list(self):
         """Test validation with empty files list."""

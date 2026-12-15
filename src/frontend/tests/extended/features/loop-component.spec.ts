@@ -219,9 +219,7 @@ test(
       .first()
       .click();
 
-    // Build and run
-    await page.getByTestId("title-Chat Output").click();
-    await page.keyboard.press(`ControlOrMeta+.`);
+    // Build and run (Chat Output is expanded by default, so run button is already visible)
     await page.getByTestId("button_run_chat output").click();
 
     // Verify output
