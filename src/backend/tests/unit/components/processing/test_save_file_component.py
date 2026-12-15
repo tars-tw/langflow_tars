@@ -18,7 +18,14 @@ class TestSaveToFileComponent(ComponentTestBaseWithoutClient):
         """Clean up test files after all tests in the class complete."""
         yield
         # Clean up test files created during tests
-        test_files = ["test_data.json", "test_message.txt", "test_output.csv", "test_page.html", "test_s3_output.txt"]
+        test_files = [
+            "test_data.json",
+            "test_message.txt",
+            "test_output.csv",
+            "test_page.html",
+            "test_s3_output.txt",
+            "test_attached.txt",
+        ]
         for filename in test_files:
             filepath = Path(filename)
             if filepath.exists():
@@ -275,6 +282,86 @@ class TestSaveToFileComponent(ComponentTestBaseWithoutClient):
 
             assert "saved successfully" in result.text
             assert "test_message.txt" in result.text
+
+    @pytest.mark.asyncio
+    async def test_attach_files_hands_the_saved_file_back_with_the_reply(self, component_class, tmp_path, monkeypatch):
+        """TARS: with Attach Files to Reply on, the saved file goes into the run's outbox."""
+        from types import SimpleNamespace
+
+        from lfx.base.tars import outputs
+
+        monkeypatch.setattr(outputs, "storage_data_dir", lambda: tmp_path)
+        run = SimpleNamespace(flow_id=uuid4())
+        component = component_class(_user_id=str(uuid4()))
+        component._vertex = SimpleNamespace(graph=run)
+        component.set_attributes(
+            {
+                "input": Message(text="attached content"),
+                "file_name": "test_attached",
+                "local_format": "txt",
+                "storage_location": [{"name": "Local"}],
+                "attach_files": True,
+            }
+        )
+
+        with (
+            patch("langflow.api.v2.files.upload_user_file", new_callable=AsyncMock) as mock_upload,
+            patch("lfx.services.deps.session_scope") as mock_session,
+            patch(
+                "langflow.services.database.models.user.crud.get_user_by_id", new_callable=AsyncMock
+            ) as mock_get_user,
+        ):
+            mock_session.return_value.__aenter__.return_value = AsyncMock()
+            mock_get_user.return_value = MagicMock()
+            mock_upload.return_value = MagicMock(path="test_attached.txt", provider="s3")
+
+            result = await component.save_to_file()
+
+        assert "attached to the reply as test_attached.txt" in result.text
+        assert (outputs.run_outbox(run) / "test_attached.txt").read_text() == "attached content"
+
+    @pytest.mark.asyncio
+    async def test_attach_files_does_not_leak_into_outbox_when_upload_fails(
+        self, component_class, tmp_path, monkeypatch
+    ):
+        """TARS: a failed upload must not leave an un-saved file in the run's outbox."""
+        from types import SimpleNamespace
+
+        from lfx.base.tars import outputs
+
+        monkeypatch.setattr(outputs, "storage_data_dir", lambda: tmp_path)
+        run = SimpleNamespace(flow_id=uuid4())
+        component = component_class(_user_id=str(uuid4()))
+        component._vertex = SimpleNamespace(graph=run)
+        component.set_attributes(
+            {
+                "input": Message(text="should not attach"),
+                "file_name": "test_attached",
+                "local_format": "txt",
+                "storage_location": [{"name": "Local"}],
+                "attach_files": True,
+            }
+        )
+
+        with (
+            patch.object(component, "_upload_file", new_callable=AsyncMock, side_effect=RuntimeError("upload failed")),
+            pytest.raises(RuntimeError, match="upload failed"),
+        ):
+            await component.save_to_file()
+
+        assert not outputs.run_outbox(run).exists()
+
+    def test_attach_files_is_off_and_shown_only_for_local_storage(self, component_class):
+        component = component_class()
+        attach = {field.name: field for field in component_class.inputs}["attach_files"]
+        assert attach.value is False
+        assert attach.advanced is False
+
+        build_config = {"attach_files": {"show": True}, "file_name": {"show": True}}
+        hidden = component.update_build_config(build_config, [{"name": "AWS"}], "storage_location")
+        assert hidden["attach_files"]["show"] is False
+        shown = component.update_build_config(build_config, [{"name": "Local"}], "storage_location")
+        assert shown["attach_files"]["show"] is True
 
     @pytest.mark.asyncio
     async def test_save_local_mode_with_s3_backend_cleans_staging_and_reports_storage_path(

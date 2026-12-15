@@ -4,6 +4,7 @@ from collections import deque
 from contextlib import aclosing
 from typing import TYPE_CHECKING
 
+from lfx.base.tars.outputs import share_outbox
 from lfx.execution import aget_default_coordinator
 from lfx.schema.data import Data
 
@@ -250,6 +251,9 @@ async def execute_loop_body(
         # while sharing context between iterations (intentional for loop state).
         # Using async context manager ensures proper cleanup of trace tasks on exit.
         async with graph.create_subgraph(loop_body_vertex_ids) as iteration_subgraph:
+            # TARS: files the loop body produces go back with the flow's reply (lfx.base.tars.outputs).
+            share_outbox(graph, iteration_subgraph)
+
             # Inject current item into vertex data BEFORE preparing the subgraph.
             # This ensures components have data during build/validation.
             for vertex_data in iteration_subgraph._vertices:  # noqa: SLF001

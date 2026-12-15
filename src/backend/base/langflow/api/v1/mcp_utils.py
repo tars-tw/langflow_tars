@@ -113,6 +113,11 @@ current_request_variables_ctx: ContextVar[dict[str, str] | None] = ContextVar(
 # the same ``resolve_serving_scope`` path /run and /workflows use. None outside a request.
 current_request_headers_ctx: ContextVar[Any] = ContextVar("current_request_headers_ctx", default=None)
 
+returned_files_ctx: ContextVar[list[str] | None] = ContextVar("returned_files_ctx", default=None)
+"""Set to a list by the TARS server around a tool call: the call adds the storage keys of the files its
+messages carry (Chat Output's returned files), which that server then hands back as MCP resources.
+Unset everywhere else, so other MCP servers return text exactly as before."""
+
 
 def handle_mcp_errors(func: Callable[P, Awaitable[T]]) -> Callable[P, Awaitable[T]]:
     """Decorator to handle MCP endpoint errors consistently."""
@@ -557,15 +562,37 @@ async def handle_call_tool(
                             processed_texts.add(text)
                             collected_results.append(types.TextContent(type="text", text=text))
 
+                    returned_files = returned_files_ctx.get()
+
+                    def collect_files(source: Any) -> None:
+                        if returned_files is None:
+                            return
+                        files = getattr(source, "files", None)
+                        if not isinstance(files, list | tuple):
+                            return
+                        for file in files:
+                            # File models, their dumps, or bare keys, depending on how the vertex built the message.
+                            path = (
+                                file.get("path")
+                                if isinstance(file, dict)
+                                else file
+                                if isinstance(file, str)
+                                else getattr(file, "path", None)
+                            )
+                            if isinstance(path, str) and path and path not in returned_files:
+                                returned_files.append(path)
+
                     for run_output in result.outputs:
                         for component_output in run_output.outputs:
                             # Handle messages
                             for msg in component_output.messages or []:
                                 add_result(msg.message)
+                                collect_files(msg)
                             # Handle results
                             for value in (component_output.results or {}).values():
                                 if isinstance(value, Message):
                                     add_result(value.get_text())
+                                    collect_files(value)
                                 else:
                                     add_result(str(value))
                 # Raise rather than return the message as content: an MCP client cannot
