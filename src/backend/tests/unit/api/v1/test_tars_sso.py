@@ -3,11 +3,14 @@ from uuid import uuid4
 
 import jwt
 import pytest
+from fastapi import FastAPI, Request, Response
 from httpx import AsyncClient
+from langflow.api.v1.tars.sso import _set_session_cookies
 from langflow.services.database.models.auth import SSOUserProfile
 from langflow.services.database.models.user.model import User
 from langflow.services.deps import session_scope
 from langflow.services.tars.ticket import TICKET_SECRET_ENV
+from lfx.services.settings.feature_flags import FEATURE_FLAGS
 from sqlmodel import select
 
 SECRET = "tars-sso-test-secret-with-enough-length"  # noqa: S105 # pragma: allowlist secret
@@ -279,3 +282,50 @@ async def test_logout_ends_the_session_and_forgets_the_operator(client: AsyncCli
         assert any(header.startswith(f"{name}=") and "Max-Age=0" in header for header in cleared), name
     client.cookies.clear()
     assert (await client.get("api/v1/users/whoami")).status_code in (401, 403)
+
+
+@pytest.mark.usefixtures("sso_secret")
+async def test_logout_revokes_the_refresh_token(client: AsyncClient):
+    signed_in = await sign_in(client, make_ticket(sub="tars-user-10", preferred_username="judy"))
+    refresh_token = signed_in.cookies["refresh_token_lf"]
+
+    await client.post("api/v1/tars/logout")
+
+    # A copy of the cookie kept from before the logout must not reopen the session.
+    client.cookies.clear()
+    client.cookies.set("refresh_token_lf", refresh_token)
+    assert (await client.post("api/v1/refresh")).status_code == 401
+
+
+@pytest.mark.usefixtures("client")
+def test_session_cookies_follow_the_url_prefix():
+    # Langflow reads its session from prefix-specific cookies, so sign-in must write those.
+    request = Request({"type": "http", "app": FastAPI(root_path="/workflow"), "headers": []})
+    response = Response()
+    tokens = {"access_token": "access", "refresh_token": "refresh"}
+
+    _set_session_cookies(
+        request,
+        response,
+        tokens,
+        User(username="kate", password="unused"),  # noqa: S106 # pragma: allowlist secret
+        actor_tars_id="tars-user-11",
+        secret=SECRET,
+    )
+
+    cookies = response.headers.getlist("set-cookie")
+    for name in ("access_token_lf", "refresh_token_lf", "apikey_tkn_lflw"):
+        written = next(cookie for cookie in cookies if cookie.startswith(name))
+        assert written.startswith(f"{name}_%2Fworkflow=")
+        assert "Path=/workflow/" in written
+
+
+@pytest.mark.usefixtures("sso_secret")
+async def test_a_pause_refuses_sign_in_but_lets_people_sign_out(client: AsyncClient, monkeypatch):
+    await sign_in(client, make_ticket(sub="tars-user-12", preferred_username="liam"))
+    monkeypatch.setattr(FEATURE_FLAGS, "instance_migration", True)
+    monkeypatch.setattr("langflow.api.utils.migration_pause.is_paused", lambda: True)
+
+    assert (await client.post("api/v1/tars/logout")).status_code == 204
+    assert (await sign_in(client, make_ticket(sub="tars-user-13", preferred_username="mia"))).status_code == 503
+    assert await tars_profile("tars-user-13") is None

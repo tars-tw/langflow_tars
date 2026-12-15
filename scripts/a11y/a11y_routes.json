@@ -4,7 +4,7 @@
     "BASENAME is empty, so route paths start at /.",
     "ENABLE_CUSTOM_PARAM is false, so tenant/custom-prefix variants are not active.",
     "ENABLE_FILE_MANAGEMENT is true, so /assets routes are active.",
-    "ENABLE_KNOWLEDGE_BASES is true, so knowledge-base routes are active.",
+    "ENABLE_KNOWLEDGE_BASES is false, so knowledge-base routes are not registered.",
     "ENABLE_INTEGRATIONS is true, so the Connections surface is not kill-switched.",
     "ENABLE_TRIGGERS is true, so the Triggers settings route is registered."
   ],
@@ -35,21 +35,6 @@
       "ready": [
         { "testId": "mainpage_title", "containsText": "Files" },
         { "testId": "upload-file-btn" }
-      ]
-    },
-    {
-      "id": "assets-knowledge-bases",
-      "path": "/assets/knowledge-bases",
-      "surface": "Knowledge bases page",
-      "requiresMainContent": true,
-      "ready": [
-        { "testId": "mainpage_title", "containsText": "Knowledge" },
-        {
-          "oneOf": [
-            { "role": "button", "name": "add knowledge" },
-            { "testId": "search-kb-input" }
-          ]
-        }
       ]
     },
     {
@@ -147,11 +132,6 @@
       "surface": "Shared playground page",
       "requiredData": "Shared flow/playground ID (flow must have access_type PUBLIC)",
       "coveredBy": "src/frontend/tests/a11y/shared-playground.a11y.spec.ts"
-    },
-    {
-      "template": "/assets/knowledge-bases/:sourceId/chunks",
-      "surface": "Knowledge-base source chunks page",
-      "requiredData": "Knowledge-base source ID"
     }
   ],
   "gated": [

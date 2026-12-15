@@ -118,12 +118,13 @@ describe("AccountMenu", () => {
     expect(mockNavigate).toHaveBeenCalledWith("/settings");
   });
 
-  it("renders the community links through the customization seam", () => {
+  // TARS: the account menu offers no GitHub, Discord or docs links.
+  it("does not render the community links", () => {
     render(<AccountMenu />);
 
     expect(
-      screen.getByTestId("custom-account-menu-community-links"),
-    ).toBeInTheDocument();
+      screen.queryByTestId("custom-account-menu-community-links"),
+    ).not.toBeInTheDocument();
     expect(screen.queryByTestId("menu_github_button")).not.toBeInTheDocument();
   });
 });

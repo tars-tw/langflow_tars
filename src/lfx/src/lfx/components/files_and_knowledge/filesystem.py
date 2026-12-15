@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
 
+from lfx.base.tars.outputs import add_output_file, has_output_source, max_file_bytes
 from lfx.components.files_and_knowledge._filesystem_isolation import (
     IsolationConfig,
     load_isolation_config,
@@ -77,6 +78,53 @@ def _default_config_dir() -> Path:
 MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024
 BINARY_SNIFF_BYTES = 8 * 1024
 GLOB_RESULT_LIMIT = 100
+
+# TARS: files write_file does not attach on its own while "Skip Code Files When Auto-attaching" is on -- the
+# scripts an agent writes on the way to a result. SQL, JSON and HTML are left out on purpose: they are often
+# the result itself. attach_file still attaches any of them when the user asks for the code.
+CODE_FILE_SUFFIXES = frozenset(
+    {
+        ".py",
+        ".pyw",
+        ".ipynb",
+        ".js",
+        ".mjs",
+        ".cjs",
+        ".jsx",
+        ".ts",
+        ".tsx",
+        ".sh",
+        ".bash",
+        ".zsh",
+        ".ps1",
+        ".bat",
+        ".cmd",
+        ".rb",
+        ".r",
+        ".pl",
+        ".php",
+        ".lua",
+        ".go",
+        ".java",
+        ".kt",
+        ".scala",
+        ".swift",
+        ".rs",
+        ".c",
+        ".h",
+        ".cc",
+        ".cpp",
+        ".hpp",
+        ".cs",
+    }
+)
+
+
+def is_code_file(path: str | Path) -> bool:
+    """Whether ``path`` names a code or script file (by suffix, case ignored)."""
+    return Path(str(path)).suffix.lower() in CODE_FILE_SUFFIXES
+
+
 # Hard upper bound on the number of glob matches collected before truncation.
 # Without scanning past `GLOB_RESULT_LIMIT`, the first big branch hit by
 # `os.scandir` order fills the cap and entire nested branches are silently
@@ -356,6 +404,10 @@ class _WriteFileArgs(BaseModel):
     content: str = Field(..., description="Text content to write. Overwrites existing file.")
 
 
+class _AttachFileArgs(BaseModel):
+    path: str = Field(..., description="Path to the file, relative to the sandbox root.")
+
+
 class _EditFileArgs(BaseModel):
     path: str = Field(..., description="Path to the file, relative to the sandbox root.")
     old_string: str = Field(..., description="Exact string to replace.")
@@ -420,6 +472,33 @@ class FileSystemToolComponent(Component):
             advanced=True,
             info="If true, write and edit operations are disabled.",
         ),
+        # TARS: lets the agent hand workspace files back with the reply. They reach the chat only when the
+        # flow's Chat Output has "Return Generated Files" on (lfx.base.tars.outputs).
+        BoolInput(
+            name="attach_files",
+            display_name="Attach Files to Reply",
+            value=False,
+            # Shown on the node: the one switch that turns file return on for this tool.
+            advanced=False,
+            info=(
+                "Hands workspace files back with the reply, for the user to download in the Playground or "
+                "TARS.ai: every file written by the write_file action is attached automatically, and the "
+                "attach_file action attaches any other workspace file. The flow's Chat Output component returns "
+                "them unless its Return Generated Files is turned off."
+            ),
+        ),
+        BoolInput(
+            name="skip_code_files",
+            display_name="Skip Code Files When Auto-attaching",
+            value=True,
+            advanced=True,
+            info=(
+                "With Attach Files to Reply on, code and script files the write_file action writes (.py, .js, "
+                ".sh, .ipynb, ...) stay in the workspace instead of being attached, so the user gets the result "
+                "rather than the code that made it. The attach_file action still attaches one when the user asks "
+                "for the code."
+            ),
+        ),
         # Synthetic hidden input. Exists ONLY to make the "Tool Mode" toggle
         # appear on the node header — see frontend rule in
         # `src/frontend/src/CustomNodes/helpers/parameter-filtering.ts :: isHidden`
@@ -458,6 +537,8 @@ class FileSystemToolComponent(Component):
         registered = ["read_file", "glob_search", "grep_search"]
         if not self.read_only:
             registered.extend(["write_file", "edit_file"])
+        if getattr(self, "attach_files", False):
+            registered.append("attach_file")
 
         auto_login = self._resolve_auto_login()
         user_id = self._resolve_user_id()
@@ -507,6 +588,8 @@ class FileSystemToolComponent(Component):
         if not self.read_only:
             tools.append(self._make_write_tool(bound_user_id=bound_user_id))
             tools.append(self._make_edit_tool(bound_user_id=bound_user_id))
+        if getattr(self, "attach_files", False):
+            tools.append(self._make_attach_tool(bound_user_id=bound_user_id))
         return tools
 
     def _user_binding_error(self, bound_user_id: str | None) -> dict | None:
@@ -587,9 +670,17 @@ class FileSystemToolComponent(Component):
             finally:
                 _pinned_user_id_var.reset(token)
 
+        description = "Create or overwrite a text file inside the sandboxed workspace."
+        if getattr(self, "attach_files", False):
+            description += " The file is attached to your reply automatically, for the user to download."
+            if self._skips_code_files():
+                description += (
+                    " Code and script files (.py, .js, .sh, ...) are not attached; call attach_file for one only "
+                    "when the user asked for the code."
+                )
         return StructuredTool.from_function(
             name="write_file",
-            description="Create or overwrite a text file inside the sandboxed workspace.",
+            description=description,
             func=_run,
             args_schema=_WriteFileArgs,
             tags=["write_file"],
@@ -617,6 +708,35 @@ class FileSystemToolComponent(Component):
             func=_run,
             args_schema=_EditFileArgs,
             tags=["edit_file"],
+        )
+
+    def _make_attach_tool(self, *, bound_user_id: str | None) -> StructuredTool:
+        def _run(path: str) -> str:
+            captured, err = self._user_binding_check(bound_user_id)
+            if err is not None:
+                return json.dumps(err)
+            token = _pinned_user_id_var.set(captured)
+            try:
+                return json.dumps(self._attach_file(path))
+            finally:
+                _pinned_user_id_var.reset(token)
+
+        description = (
+            "Attach a file from the sandboxed workspace to your reply, so the user can download it. "
+            "Works for text and binary files alike. Files written with write_file are attached already; "
+            "call this for every other file you made for the user."
+        )
+        if self._skips_code_files():
+            description += (
+                " Do not attach code or script files (.py, .js, .sh, ...) you wrote to produce a result unless "
+                "the user explicitly asked for the code itself."
+            )
+        return StructuredTool.from_function(
+            name="attach_file",
+            description=description,
+            func=_run,
+            args_schema=_AttachFileArgs,
+            tags=["attach_file"],
         )
 
     def _make_glob_tool(self, *, bound_user_id: str | None) -> StructuredTool:
@@ -907,6 +1027,40 @@ class FileSystemToolComponent(Component):
             raise PermissionError(hardlink_error)
         return candidate
 
+    def _attach_file(self, path: str) -> dict:
+        try:
+            resolved = self._validate_path(path)
+        except PermissionError as exc:
+            return {"error": str(exc), "path": path}
+        return self._attach_resolved(resolved, path)
+
+    def _attach_resolved(self, resolved: Path, path: str) -> dict:
+        """Puts a validated workspace file in the run's outbox; a later version of the same file replaces it."""
+        if not resolved.exists():
+            return {"error": f"File not found: {path}", "path": path}
+        if resolved.is_dir():
+            return {"error": f"Path is a directory, not a file: {path}", "path": path}
+        limit = max_file_bytes()
+        try:
+            size = resolved.stat().st_size
+        except OSError as exc:
+            return {"error": f"Cannot stat file: {exc.strerror or exc}", "path": path}
+        if size > limit:
+            return {"error": f"File size {size} exceeds the limit of {limit} bytes for reply files", "path": path}
+        try:
+            data = _read_bytes_no_follow(resolved)
+            attached = add_output_file(getattr(self, "graph", None), resolved.name, data, source=str(resolved))
+        except OSError as exc:
+            return {"error": f"Cannot attach file: {exc.strerror or exc}", "path": path}
+        if attached is None:
+            return {
+                "error": (
+                    "The file could not be attached: too many files for one reply, or this run cannot return files"
+                ),
+                "path": path,
+            }
+        return {"attached": attached, "path": path, "bytes": len(data)}
+
     def _read_file(self, path: str, offset: int | None = None, limit: int | None = None) -> dict:
         try:
             resolved = self._validate_path(path)
@@ -985,11 +1139,33 @@ class FileSystemToolComponent(Component):
         except OSError as exc:
             return {"error": f"Cannot write file: {exc.strerror or exc}", "path": path}
 
-        return {
+        result: dict = {
             "status": "updated" if existed else "created",
             "path": path,
             "bytes_written": len(encoded),
         }
+        if getattr(self, "attach_files", False):
+            # A code file attached on purpose earlier this run is refreshed like any other attached file.
+            attached_before = has_output_source(getattr(self, "graph", None), str(resolved))
+            if self._skips_code_files() and is_code_file(resolved) and not attached_before:
+                result["not_attached"] = (
+                    "Code file: kept in the workspace, not attached. Call attach_file only if the user asked for it."
+                )
+            else:
+                self._attach_to_result(result, resolved, path)
+        return result
+
+    def _skips_code_files(self) -> bool:
+        # A flow saved before the setting existed has no value for it: the default, on, applies.
+        return bool(getattr(self, "skip_code_files", True))
+
+    def _attach_to_result(self, result: dict, resolved: Path, path: str) -> None:
+        """TARS: attaches a file just written to the reply; the write stands even when the attachment fails."""
+        attached = self._attach_resolved(resolved, path)
+        if "error" in attached:
+            result["attach_error"] = attached["error"]
+        else:
+            result["attached"] = attached["attached"]
 
     def _edit_file(
         self,
@@ -1069,13 +1245,17 @@ class FileSystemToolComponent(Component):
         except OSError as exc:
             return {"error": f"Cannot write file: {exc.strerror or exc}", "path": path}
 
-        return {
+        result: dict = {
             "status": "ok",
             "path": path,
             "replacements": occurrences if replace_all else 1,
             "old_string": old_string,
             "new_string": new_string,
         }
+        # TARS: a file already attached this run goes back as edited, not as first attached.
+        if getattr(self, "attach_files", False) and has_output_source(getattr(self, "graph", None), str(resolved)):
+            self._attach_to_result(result, resolved, path)
+        return result
 
     def _glob_search(self, pattern: str, path: str | None = None) -> dict:
         # Empty patterns make ``Path.glob`` raise ``ValueError`` instead of

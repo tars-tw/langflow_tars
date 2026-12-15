@@ -157,7 +157,8 @@ describe("HeaderButtons", () => {
     expect(screen.getByTestId("upload-folder-btn")).toBeInTheDocument();
   });
 
-  it("leaves the checklist divider to the get-started seam", () => {
+  // ENABLE_GET_STARTED_PROGRESS is off: the onboarding checklist is not offered.
+  it("does not render the get-started checklist or its divider", () => {
     mockUserData = { optins: {} };
     act(() => {
       useUtilityStore.setState({ hideGettingStartedProgress: false });
@@ -166,8 +167,8 @@ describe("HeaderButtons", () => {
     const { container } = render(<HeaderButtons {...props} />);
 
     expect(
-      screen.getByTestId("custom-get-started-progress"),
-    ).toBeInTheDocument();
+      screen.queryByTestId("custom-get-started-progress"),
+    ).not.toBeInTheDocument();
     expect(container.querySelector("hr")).not.toBeInTheDocument();
   });
 });
