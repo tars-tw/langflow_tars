@@ -34,23 +34,16 @@ jest.mock("../components/FlowMenu", () => ({
   default: () => null,
 }));
 
-const hiddenBelowLg = (element: Element): boolean => {
-  for (let node: Element | null = element; node; node = node.parentElement) {
-    if (node.classList.contains("hidden")) return true;
-  }
-  return false;
-};
-
 describe("AppHeader counts slot", () => {
-  // A distribution can show its own items there on a narrow window, such as
-  // an update indicator; the slot decides what to hide.
-  it("should_not_hide_the_counts_slot_when_the_window_is_narrower_than_lg", () => {
+  // TARS: the header shows no GitHub or Discord counts.
+  it("should_not_render_the_counts_slot", () => {
     render(
       <TooltipProvider>
         <AppHeader />
       </TooltipProvider>,
     );
 
-    expect(hiddenBelowLg(screen.getByTestId("counts-slot"))).toBe(false);
+    expect(screen.getByTestId("app-header")).toBeInTheDocument();
+    expect(screen.queryByTestId("counts-slot")).not.toBeInTheDocument();
   });
 });

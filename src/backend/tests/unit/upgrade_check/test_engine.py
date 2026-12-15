@@ -943,7 +943,7 @@ RUNS = [
         id="interpreters blocked",
     ),
     pytest.param(
-        {},
+        {"custom_component_admin_only": True},
         False,
         {"outdated": "refused", "customized": "refused", "custom": "refused", "interpreter": "refused"},
         id="admin only, regular owner",
@@ -1001,7 +1001,9 @@ def test_runs_under_each_setting(settings, is_superuser, expected, all_types, ta
     ],
 )
 def test_catalog_rule_refuses_a_component(statement, data_error, all_types, tmp_path):
-    """A blocked ChatInput is refused even where it is up to date.
+    """A blocked ChatInput is refused even where it could otherwise run.
+
+    TARS changes ChatInput (Excel file types), so one saved by an upstream release counts as safely outdated.
 
     Rules that cannot be read are the source's error, for the report's errors, not the nodes'. The
     nodes still get the rules that could be read.
@@ -1021,10 +1023,10 @@ def test_catalog_rule_refuses_a_component(statement, data_error, all_types, tmp_
         assert data_error in policy.data_error
     for result in results:
         [chat_input] = [node for node in result.nodes if node.type == "ChatInput"]
-        assert (chat_input.status, chat_input.runs, result.status) == ("ok", "refused", "fail")
-        [reason] = chat_input.reasons
+        assert (chat_input.status, chat_input.runs, result.status) == ("outdated_safe", "refused", "fail")
+        [reason] = [reason for reason in chat_input.reasons if reason["code"] == "refused"]
         assert reason["message"] == "Flow build blocked: catalog policy blocks components: ChatInput"
-        assert all(node.type == "ChatInput" for node in result.nodes)
+        assert all(node.runs != "refused" for node in result.nodes if node.type != "ChatInput")
 
 
 def test_admin_only_judges_each_flow_by_its_owner(tmp_path):

@@ -86,7 +86,7 @@ export const useChatFileUpload = ({
               return newFiles;
             });
           },
-          onError: (_error: AxiosError<{ detail?: string }>) => {
+          onError: (error: AxiosError<{ detail?: string }>) => {
             setFiles((prev) => {
               const newFiles = [...prev];
               const updatedIndex = newFiles.findIndex((f) => f.id === id);

@@ -60,9 +60,12 @@ const ANY_CALL_RE = /\bt\(/g;
 // <Trans i18nKey="key" /> or i18nKey={"key"}
 const I18N_KEY_RE = /\bi18nKey=\{?\s*(["'])([^"'\n]+)\1/g;
 
+// TARS: `appName` is a default variable (src/i18n.ts), so it always resolves and
+// a locale may use it where English spells the product name out.
 const placeholders = (value) =>
   (String(value).match(/\{\{\s*[\w.]+\s*\}\}/g) ?? [])
     .map((token) => token.replace(/[{}\s]/g, ""))
+    .filter((name) => name !== "appName")
     .sort()
     .join("|");
 

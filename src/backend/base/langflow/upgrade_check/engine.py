@@ -174,7 +174,7 @@ class TargetSettings:
     allow_custom_components: bool = True
     substitute_outdated_component_code: bool = True
     block_code_interpreter_components: bool = False
-    custom_component_admin_only: bool = True
+    custom_component_admin_only: bool = False
     allow_components_paths_override: bool = True
     components_path: tuple[str, ...] = ()
 

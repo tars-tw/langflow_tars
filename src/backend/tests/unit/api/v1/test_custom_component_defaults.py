@@ -1,4 +1,4 @@
-"""Default custom-code policy and the explicit trusted-deployment opt-out."""
+"""Default custom-code policy (TARS: open to every user) and the explicit administrators-only opt-in."""
 
 from unittest.mock import AsyncMock
 
@@ -13,9 +13,16 @@ from lfx.services.settings.groups.security import SecuritySettings
 
 @pytest.mark.parametrize(
     ("is_superuser", "settings_overrides", "allowed"),
-    [(False, {}, False), (True, {}, True), (False, {"custom_component_admin_only": False}, True)],
+    [
+        (False, {}, True),
+        (True, {}, True),
+        (False, {"custom_component_admin_only": True}, False),
+        (True, {"custom_component_admin_only": True}, True),
+    ],
 )
-def test_custom_code_requires_an_administrator_by_default(monkeypatch, is_superuser, settings_overrides, allowed):
+def test_custom_code_requires_an_administrator_only_when_restricted(
+    monkeypatch, is_superuser, settings_overrides, allowed
+):
     settings = SecuritySettings(**settings_overrides)
     user = User(username="author", password="", is_active=True, is_superuser=is_superuser)
     monkeypatch.setattr(

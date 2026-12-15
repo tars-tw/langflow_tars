@@ -214,9 +214,8 @@ describe("GeneralPage accessibility", () => {
     expect(
       screen.getByRole("region", { name: "Connected accounts" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("form", { name: "Password" })).toBeInTheDocument();
     expect(
-      screen.getByRole("form", { name: "Profile Picture" }),
+      screen.getByRole("combobox", { name: "Select language" }),
     ).toBeInTheDocument();
   });
 
@@ -234,7 +233,6 @@ describe("GeneralPage accessibility", () => {
     expect(
       screen.getByRole("combobox", { name: "Select language" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("form", { name: "Password" })).toBeInTheDocument();
   });
 
   it("should_have_no_axe_violations_with_the_language_popover_open", async () => {

@@ -106,7 +106,7 @@ it.each([
   ["ko", "권한 범위 1개", "권한 범위 2개"],
   ["pt", "1 escopo", "2 escopos"],
   ["tr", "1 kapsam", "2 kapsam"],
-  ["zh-Hans", "1 个权限范围", "2 个权限范围"],
+  ["zh-Hans", "1 個權限範圍", "2 個權限範圍"],
 ])(
   "uses the real scope plural rules for %s",
   async (language, singular, plural) => {

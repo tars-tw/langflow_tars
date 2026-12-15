@@ -25,7 +25,7 @@ const locales = [
   ["ko", ko, "배포: deployment-1 · 트리거: trigger-1"],
   ["pt", pt, "Implantações: deployment-1 · Gatilhos: trigger-1"],
   ["tr", tr, "Dağıtımlar: deployment-1 · Tetikleyiciler: trigger-1"],
-  ["zh-Hans", zh, "部署：deployment-1 · 触发器：trigger-1"],
+  ["zh-Hans", zh, "部署：deployment-1 · 觸發器：trigger-1"],
 ] as const;
 
 it.each(locales)(

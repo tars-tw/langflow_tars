@@ -24,7 +24,12 @@ test("validates every language enabled by the application", () => {
   const enabled = [...languages[1].matchAll(/"([^"]+)"/g)]
     .map((match) => match[1])
     .filter((locale) => locale !== "en");
-  assert.deepEqual([...DEFAULT_LOCALES].sort(), enabled.sort());
+  // TARS offers fewer languages than it ships bundles for; every offered one must be checked.
+  assert.ok(enabled.length > 0);
+  assert.deepEqual(
+    enabled.filter((locale) => !DEFAULT_LOCALES.includes(locale)),
+    [],
+  );
 });
 
 test("requires Turkish parity by default", () => {

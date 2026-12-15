@@ -14,14 +14,18 @@ actor cookie, so TARS components run from the canvas act for that person — see
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from lfx.log.logger import logger
 
 from langflow.api.utils import DbSession
+from langflow.api.utils.migration_pause import changes_the_instance
+from langflow.api.v1.login import _cookie_path
 from langflow.initial_setup.setup import get_or_create_default_folder
+from langflow.services.auth.cookies import auth_cookie_name
 from langflow.services.auth.exceptions import InactiveUserError
 from langflow.services.auth.external import ExternalIdentity
+from langflow.services.auth.refresh_tokens import revoke_refresh_token
 from langflow.services.auth.service import AuthService
 from langflow.services.database.models.user.model import User
 from langflow.services.deps import get_auth_service, get_settings_service, get_variable_service
@@ -98,7 +102,9 @@ async def _resolve_switch_target(ticket: TarsTicket, db: DbSession) -> User | tu
     return user
 
 
-def _set_session_cookies(response: Response, tokens: dict, user: User, actor_tars_id: str, secret: str) -> None:
+def _set_session_cookies(
+    request: Request, response: Response, tokens: dict, user: User, actor_tars_id: str, secret: str
+) -> None:
     auth_settings = get_settings_service().auth_settings
     response.set_cookie(
         ACTOR_COOKIE,
@@ -110,8 +116,9 @@ def _set_session_cookies(response: Response, tokens: dict, user: User, actor_tar
         domain=auth_settings.COOKIE_DOMAIN,
     )
     response.set_cookie(
-        "refresh_token_lf",
+        auth_cookie_name("refresh_token_lf", request),
         tokens["refresh_token"],
+        path=_cookie_path(request),
         httponly=auth_settings.REFRESH_HTTPONLY,
         samesite=auth_settings.REFRESH_SAME_SITE,
         secure=auth_settings.REFRESH_SECURE,
@@ -119,8 +126,9 @@ def _set_session_cookies(response: Response, tokens: dict, user: User, actor_tar
         domain=auth_settings.COOKIE_DOMAIN,
     )
     response.set_cookie(
-        "access_token_lf",
+        auth_cookie_name("access_token_lf", request),
         tokens["access_token"],
+        path=_cookie_path(request),
         httponly=auth_settings.ACCESS_HTTPONLY,
         samesite=auth_settings.ACCESS_SAME_SITE,
         secure=auth_settings.ACCESS_SECURE,
@@ -128,8 +136,9 @@ def _set_session_cookies(response: Response, tokens: dict, user: User, actor_tar
         domain=auth_settings.COOKIE_DOMAIN,
     )
     response.set_cookie(
-        "apikey_tkn_lflw",
+        auth_cookie_name("apikey_tkn_lflw", request),
         str(user.store_api_key or ""),
+        path=_cookie_path(request),
         httponly=auth_settings.ACCESS_HTTPONLY,
         samesite=auth_settings.ACCESS_SAME_SITE,
         secure=auth_settings.ACCESS_SECURE,
@@ -138,8 +147,9 @@ def _set_session_cookies(response: Response, tokens: dict, user: User, actor_tar
     )
 
 
-@router.get("/sso")
-async def sign_in_with_ticket(ticket: str, db: DbSession) -> Response:
+# A GET that writes (it may create the account), so a migration or maintenance pause refuses it.
+@router.get("/sso", dependencies=[Depends(changes_the_instance)])
+async def sign_in_with_ticket(request: Request, ticket: str, db: DbSession) -> Response:
     try:
         secret = ticket_secret()
         claims = decode_ticket(ticket, secret)
@@ -176,19 +186,25 @@ async def sign_in_with_ticket(ticket: str, db: DbSession) -> Response:
     await get_variable_service().initialize_user_variables(user.id, db)
     await get_or_create_default_folder(db, user.id)
 
-    response = RedirectResponse("/", status_code=status.HTTP_302_FOUND, headers={"Cache-Control": "no-store"})
-    _set_session_cookies(response, tokens, user, actor_tars_id=claims.tars_id, secret=secret)
+    response = RedirectResponse(
+        _cookie_path(request), status_code=status.HTTP_302_FOUND, headers={"Cache-Control": "no-store"}
+    )
+    _set_session_cookies(request, response, tokens, user, actor_tars_id=claims.tars_id, secret=secret)
     return response
 
 
 @router.post("/logout")
-async def sign_out() -> Response:
-    """End the Langflow session LibreChat opened: the session cookies and the actor cookie.
+async def sign_out(request: Request, db: DbSession) -> Response:
+    """End the Langflow session LibreChat opened: the session itself, its cookies and the actor cookie.
 
     LibreChat calls this when its user logs out, from the browser (Langflow is same-site),
     so the next person at that browser cannot open Langflow as the previous one.
     """
-    auth_settings = get_settings_service().auth_settings
+    settings = get_settings_service()
+    auth_settings = settings.auth_settings
+    if token := request.cookies.get(auth_cookie_name("refresh_token_lf", request)):
+        await revoke_refresh_token(token, db, settings)
+
     response = Response(status_code=status.HTTP_204_NO_CONTENT, headers={"Cache-Control": "no-store"})
     for name, httponly, samesite, secure in (
         (
@@ -199,9 +215,20 @@ async def sign_out() -> Response:
         ),
         ("access_token_lf", auth_settings.ACCESS_HTTPONLY, auth_settings.ACCESS_SAME_SITE, auth_settings.ACCESS_SECURE),
         ("apikey_tkn_lflw", auth_settings.ACCESS_HTTPONLY, auth_settings.ACCESS_SAME_SITE, auth_settings.ACCESS_SECURE),
-        (ACTOR_COOKIE, True, auth_settings.REFRESH_SAME_SITE, auth_settings.REFRESH_SECURE),
     ):
         response.delete_cookie(
-            name, httponly=httponly, samesite=samesite, secure=secure, domain=auth_settings.COOKIE_DOMAIN
+            auth_cookie_name(name, request),
+            path=_cookie_path(request),
+            httponly=httponly,
+            samesite=samesite,
+            secure=secure,
+            domain=auth_settings.COOKIE_DOMAIN,
         )
+    response.delete_cookie(
+        ACTOR_COOKIE,
+        httponly=True,
+        samesite=auth_settings.REFRESH_SAME_SITE,
+        secure=auth_settings.REFRESH_SECURE,
+        domain=auth_settings.COOKIE_DOMAIN,
+    )
     return response

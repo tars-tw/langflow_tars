@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Generator
 from typing import Any
 
@@ -5,8 +6,10 @@ import orjson
 from fastapi.encoders import jsonable_encoder
 
 from lfx.base.io.chat import ChatComponent
+from lfx.base.tars.outputs import publish_outputs
 from lfx.helpers.data import safe_convert
 from lfx.inputs.inputs import BoolInput, DropdownInput, HandleInput, MessageTextInput
+from lfx.log.logger import logger
 from lfx.schema.data import Data
 from lfx.schema.dataframe import DataFrame
 from lfx.schema.message import Message
@@ -25,7 +28,8 @@ class ChatOutput(ChatComponent):
     documentation: str = "https://docs.langflow.org/chat-input-and-output"
     icon = "MessagesSquare"
     name = "ChatOutput"
-    minimized = True
+    # TARS: drawn expanded so "Return Generated Files" is visible on the node (a collapsed node hides every field).
+    minimized = False
 
     inputs = [
         HandleInput(
@@ -84,6 +88,29 @@ class ChatOutput(ChatComponent):
             advanced=True,
             info="Whether to clean data before converting to string.",
         ),
+        # TARS: files handed back with the reply -- shown on it in the Playground, and returned to TARS.ai
+        # by a Workflow tool call. On by default: only files something marked for return (the File System
+        # component's attaching, add_output_file) are sent, so a flow that marks none behaves as before.
+        BoolInput(
+            name="return_generated_files",
+            display_name="Return Generated Files",
+            value=True,
+            advanced=False,
+            info=(
+                "Attach the files this run produced (for example by the File System component's write_file or "
+                "attach_file action) to the message, so the Playground and TARS.ai show them for download."
+            ),
+        ),
+        HandleInput(
+            # Not "files": the chat vertex reads a ``files`` param as the message's file paths.
+            name="output_files",
+            display_name="Files",
+            info="Files to attach to the message: files in this flow's storage, or produced by this run.",
+            input_types=["Data", "Message"],
+            is_list=True,
+            required=False,
+            advanced=True,
+        ),
     ]
     outputs = [
         Output(
@@ -138,6 +165,10 @@ class ChatOutput(ChatComponent):
         message.flow_id = self.graph.flow_id if hasattr(self, "graph") else None
         message.properties.source = self._build_source(source_id, display_name, source)
 
+        returned_files = await self._returned_files()
+        if returned_files:
+            message.files = [*(message.files or []), *returned_files]
+
         # Store message if needed
         if message.session_id and self.should_store_message:
             stored_message = await self.send_message(message)
@@ -157,6 +188,22 @@ class ChatOutput(ChatComponent):
 
         self.status = message
         return message
+
+    async def _returned_files(self) -> list[str]:
+        """The storage keys of the files this message hands back (see ``lfx.base.tars.outputs``)."""
+        include_outbox = bool(getattr(self, "return_generated_files", True))
+        connected = getattr(self, "output_files", None)
+        if not include_outbox and not connected:
+            return []
+        graph = getattr(self, "graph", None)
+        try:
+            published = await asyncio.to_thread(
+                publish_outputs, graph, include_outbox=include_outbox, connected=connected
+            )
+        except Exception as exc:  # noqa: BLE001 - the reply text is ready; a file failure must not lose it
+            await logger.awarning(f"[tars-outputs] could not publish returned files: {type(exc).__name__}: {exc!s}")
+            return []
+        return [item.key for item in published]
 
     def _serialize_data(self, data: Data) -> str:
         """Serialize Data object to JSON string."""

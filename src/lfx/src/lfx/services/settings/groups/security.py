@@ -131,9 +131,12 @@ class SecuritySettings(BaseModel):
 
     Note: this is a beta feature. For security in a multi-tenant environment,
     use hardware-level isolation to restrict access."""
-    custom_component_admin_only: bool = True
+    custom_component_admin_only: bool = False
     """If set to True, only admin users can edit custom component code. Regular editors
-    are blocked from modifying custom component templates."""
+    are blocked from modifying custom component templates.
+
+    TARS fork: off by default (upstream: True), so every Workflow user may write components. Their code
+    runs with the server process's permissions. Env var: LANGFLOW_CUSTOM_COMPONENT_ADMIN_ONLY."""
 
     allow_components_paths_override: bool = True
     """If set to False, LANGFLOW_COMPONENTS_PATH and LANGFLOW_COMPONENTS_INDEX_PATH will

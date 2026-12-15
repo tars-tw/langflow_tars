@@ -96,8 +96,10 @@ class ChatOutputResponse(BaseModel):
                                 type_ = file_type
                                 break
                     if not type_:
-                        msg = "File type is required."
-                        raise ValueError(msg)
+                        # A file Chat Output hands back may be any type (pptx, zip, ...): fall
+                        # back to its extension rather than failing the whole vertex build.
+                        suffix = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+                        type_ = suffix or "file"
                 file["type"] = type_
 
         return files

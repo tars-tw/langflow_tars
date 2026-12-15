@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import CustomLangflowCounts from "../custom-langflow-counts";
 
 jest.mock(
@@ -9,10 +9,9 @@ jest.mock(
 );
 
 describe("CustomLangflowCounts", () => {
-  it("should_hide_the_community_counts_when_the_window_is_narrower_than_lg", () => {
-    render(<CustomLangflowCounts />);
+  it("should_render_nothing_while_social_links_are_disabled", () => {
+    const { container } = render(<CustomLangflowCounts />);
 
-    const slot = screen.getByTestId("community-counts").parentElement;
-    expect(slot).toHaveClass("hidden", "lg:inline-flex");
+    expect(container).toBeEmptyDOMElement();
   });
 });
