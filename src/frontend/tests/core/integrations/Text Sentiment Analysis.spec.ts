@@ -3,7 +3,6 @@ import { awaitBootstrapTest } from "../../utils/await-bootstrap-test";
 import { configureLoopbackOpenAI } from "../../utils/configure-loopback-openai";
 import { TEXTS } from "../../utils/constants/texts";
 import { seedLoopbackProvider } from "../../utils/seed-loopback-provider";
-import { unselectNodes } from "../../utils/unselect-nodes";
 import { uploadFile } from "../../utils/upload-file";
 import { withEventDeliveryModes } from "../../utils/withEventDeliveryModes";
 
@@ -26,10 +25,6 @@ withEventDeliveryModes(
       timeout: 3000,
     });
 
-    await page.getByTestId("title-Chat Output").last().click();
-    await page.getByTestId("icon-MoreHorizontal").click();
-    await page.getByText("Expand").click();
-    await unselectNodes(page);
     const [buildResponse] = await Promise.all([
       page.waitForResponse(
         (response) =>
