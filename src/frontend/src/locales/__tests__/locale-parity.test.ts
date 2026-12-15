@@ -28,10 +28,15 @@ const LOCALES: Record<string, Record<string, string>> = {
 
 const englishKeys = Object.keys(en as Record<string, string>);
 
-/** `{{name}}` placeholders i18next substitutes at render time. */
+/**
+ * `{{name}}` placeholders i18next substitutes at render time. TARS: `appName` is
+ * a default variable (i18n.ts), so it always resolves and a locale may use it
+ * where English spells the product name out.
+ */
 const placeholders = (value: string): string[] =>
   (value.match(/\{\{\s*[\w.]+\s*\}\}/g) ?? [])
     .map((match) => match.replace(/[{}\s]/g, ""))
+    .filter((name) => name !== "appName")
     .sort();
 
 describe("locale bundles", () => {

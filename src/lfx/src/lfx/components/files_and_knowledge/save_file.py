@@ -13,6 +13,7 @@ import pandas as pd
 from fastapi import UploadFile
 from fastapi.encoders import jsonable_encoder
 
+from lfx.base.tars.outputs import add_output_file, max_file_bytes
 from lfx.custom import Component
 from lfx.inputs import SortableListInput
 from lfx.inputs.inputs import DataFrameInput
@@ -117,6 +118,19 @@ class SaveToFileComponent(Component):
             info=(
                 "Append to file if it exists (only for Local storage with plain text formats). "
                 "Not supported for cloud storage (AWS/Google Drive)."
+            ),
+            value=False,
+            show=_is_default_storage("Local"),
+        ),
+        # TARS: hands the saved file back with the reply. It reaches the chat through the flow's Chat Output
+        # (Return Generated Files, on by default), like the File System component's attached files.
+        BoolInput(
+            name="attach_files",
+            display_name="Attach Files to Reply",
+            info=(
+                "Also hands the saved file back with the reply, for the user to download in the Playground or "
+                "TARS.ai (Local storage only). The flow's Chat Output component returns it unless its Return "
+                "Generated Files is turned off."
             ),
             value=False,
             show=_is_default_storage("Local"),
@@ -254,6 +268,7 @@ class SaveToFileComponent(Component):
         dynamic_fields = [
             "file_name",  # Common fields (input is always visible)
             "append_mode",
+            "attach_files",
             "local_format",
             "aws_format",
             "gdrive_format",
@@ -283,6 +298,9 @@ class SaveToFileComponent(Component):
             # Show append_mode only for Local storage (not supported for cloud storage)
             if "append_mode" in build_config:
                 build_config["append_mode"]["show"] = location == "Local"
+            # Attaching reads the saved file back, which only Local storage keeps on disk.
+            if "attach_files" in build_config:
+                build_config["attach_files"]["show"] = location == "Local"
 
             if location == "Local":
                 if "local_format" in build_config:
@@ -807,6 +825,10 @@ class SaveToFileComponent(Component):
         # Upload the saved file into the configured storage backend.
         upload_result = await self._upload_file(file_path, appended=appends_in_place)
 
+        # TARS: after upload succeeds (so a failed save never leaks into the outbox) and before the
+        # staging file may be removed below.
+        attach_note = self._attach_saved_file(file_path) if getattr(self, "attach_files", False) else ""
+
         # When the backend is remote (e.g. S3) the local file was only a
         # serialization staging area — the durable copy now lives in the storage
         # service. Delete the staging file (matching AWS-mode cleanup) and report
@@ -836,12 +858,31 @@ class SaveToFileComponent(Component):
                 if getattr(self, "append_mode", False) and self._is_plain_text_format(file_format)
                 else "saved successfully as"
             )
-            return Message(text=f"{self._get_input_type()} {action} '{destination}' in {provider} storage")
+            return Message(text=f"{self._get_input_type()} {action} '{destination}' in {provider} storage{attach_note}")
 
         # Local storage: the staged file is the durable artifact — keep it and
         # report its on-disk path.
         final_path = Path.cwd() / file_path if not file_path.is_absolute() else file_path
-        return Message(text=f"{confirmation} at {final_path}")
+        return Message(text=f"{confirmation} at {final_path}{attach_note}")
+
+    def _attach_saved_file(self, file_path: Path) -> str:
+        """TARS: puts the saved file in the run's outbox; returns a note for the confirmation message.
+
+        A later save to the same path in this run replaces the copy attached before. The save itself stands
+        even when attaching fails.
+        """
+        try:
+            size = file_path.stat().st_size
+            if size > max_file_bytes():
+                return f". It was not attached to the reply: {size} bytes is over the limit for reply files"
+            attached = add_output_file(
+                getattr(self, "graph", None), file_path.name, file_path.read_bytes(), source=str(file_path)
+            )
+        except OSError as exc:
+            return f". It was not attached to the reply: {exc.strerror or exc}"
+        if attached is None:
+            return ". It was not attached to the reply: too many files for one reply, or this run cannot return files"
+        return f". It is attached to the reply as {attached}"
 
     async def _save_to_aws(self) -> Message:
         """Save file to AWS S3 using S3 functionality."""

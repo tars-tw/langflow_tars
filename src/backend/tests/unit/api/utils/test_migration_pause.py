@@ -88,6 +88,8 @@ CHANGES = {
     "/api/v1/evaluation-runs/{run_id}/results",
     "/api/v1/evaluation-runs/{run_id}/results/{result_id}",
     "/api/v1/evaluations/{evaluation_id}/runs",
+    # Signing in with a TARS ticket can create the account, and opens a session.
+    "/api/v1/tars/sso",
     "/api/v1/upgrade-reports/{report_id}/export",
     "/api/v1/users/me/data-export",
 }
@@ -263,6 +265,14 @@ READS = frozenset(
         "/api/v1/store/components/{component_id}",
         "/api/v1/store/tags",
         "/api/v1/store/users/likes",
+        "/api/v1/tars/accounts",
+        "/api/v1/tars/flows",
+        "/api/v1/tars/mcp/project/{project_id}/streamable",
+        "/api/v1/tars/mcp/project/{project_id}/streamable/",
+        "/api/v1/tars/mcp/streamable",
+        "/api/v1/tars/mcp/streamable/",
+        "/api/v1/tars/output-files/{flow_id}/{file_name}",
+        "/api/v1/tars/projects",
         "/api/v1/task/{_task_id}",
         "/api/v1/triggers",
         "/api/v1/triggers/ingress/{provider}/{public_id}",

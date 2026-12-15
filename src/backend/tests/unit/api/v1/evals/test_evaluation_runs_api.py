@@ -254,9 +254,12 @@ class TestGuards:
         assert response.status_code == 422
         assert "human_in_the_loop" in {issue["code"] for issue in response.json()["detail"]["issues"]}
 
-    async def test_should_block_a_flow_the_code_policy_refuses_before_any_run(self, client, logged_in_headers):
-        # The bundled snapshot as saved, without the server's current code: under the default
+    async def test_should_block_a_flow_the_code_policy_refuses_before_any_run(
+        self, client, logged_in_headers, monkeypatch
+    ):
+        # The bundled snapshot as saved, without the server's current code: under the
         # admin-only code policy a regular user cannot run its drifted built-in components.
+        monkeypatch.setattr(get_settings_service().settings, "custom_component_admin_only", True)
         stale = json.loads((DATA_DIR / "chat_echo_no_llm.json").read_text(encoding="utf-8"))["data"]
         created = await client.post("api/v1/flows/", json={"name": "Stale", "data": stale}, headers=logged_in_headers)
         flow = created.json()

@@ -38,8 +38,8 @@ if TYPE_CHECKING:
 # (file under ``lfx/components``, component class, sha256 of the reviewed source). Add or update an entry only
 # after reviewing that the file keeps no state on the class or at module level.
 REVIEWED_COMPONENTS = (
-    ("input_output/chat.py", "ChatInput", "45974e6b1909ddbbfec5381cf528523131c7579f3724a1a6cc05ab62cfc63827"),
-    ("input_output/chat_output.py", "ChatOutput", "0aab1c78e1dc24ff5a066dc8db75a695aa46cb3ba8fbb13c34f70672c5f2b967"),
+    ("input_output/chat.py", "ChatInput", "ee4eeb250703eb082aadf489db93eda1df8ed4c397bcdd0166a2421aa3201077"),
+    ("input_output/chat_output.py", "ChatOutput", "c67e6e07dae9ee36b56f3ec5c05b14c03f9d2fd224b4d416dda5e2ae00e02f30"),
     ("input_output/text.py", "TextInputComponent", "2811c0e0496fb2b0fc9eb115823699e04b1629846395340cc50dd37feb5d2f89"),
     (
         "input_output/text_output.py",

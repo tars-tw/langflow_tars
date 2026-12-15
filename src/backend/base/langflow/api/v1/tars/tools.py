@@ -17,6 +17,8 @@ account's, since it decides whose personal flows are listed and run.
   call). Everyone else gets 404.
 * ``/api/v1/tars/mcp/streamable`` — every project's tools flattened into one server (deprecated:
   what LibreChat used before it split Workflow by project; kept for configs still pinned to it).
+* ``GET  /api/v1/tars/output-files/{flow_id}/{file_name}`` — streams a published output file to
+  LibreChat when authenticated as the system account with a valid short-lived HMAC signature.
 
 A call is handed to Langflow's own project tool handler as the flow's owner, so permission
 checks, progress and the caller's request variables behave exactly as on a project server.
@@ -24,7 +26,10 @@ checks, progress and the caller's request variables behave exactly as on a proje
 
 from __future__ import annotations
 
+import os
 import re
+import stat
+import time
 from contextvars import ContextVar
 from typing import TYPE_CHECKING, Annotated, Any
 from uuid import UUID
@@ -32,6 +37,7 @@ from uuid import UUID
 import anyio
 from anyio.abc import TaskStatus
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.responses import StreamingResponse
 from lfx.base.mcp.util import sanitize_mcp_name
 from lfx.base.tars.context import LibreChatCall, librechat_call
 from lfx.log.logger import logger
@@ -50,6 +56,7 @@ from langflow.api.v1.mcp_utils import (
     current_user_ctx,
     handle_call_tool,
     handle_mcp_errors,
+    returned_files_ctx,
 )
 from langflow.helpers.flow import json_schema_from_flow
 from langflow.services.database.models.user.model import User
@@ -64,6 +71,16 @@ from langflow.services.tars.files import (
     stage_librechat_files,
     without_files_field,
 )
+from langflow.services.tars.output_files import (
+    STREAM_CHUNK_BYTES,
+    ReturnedPart,
+    attachment_disposition,
+    resolve_published_output,
+    returned_file_parts,
+    sanitize_call_id,
+    verify_output_file_signature,
+    wants_file_links,
+)
 from langflow.services.tars.tools import (
     TarsTool,
     aggregate_tars_tools,
@@ -76,6 +93,9 @@ from langflow.services.tars.tools import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
+    from pathlib import Path
+
     from sqlmodel.ext.asyncio.session import AsyncSession
 
     from langflow.services.tars.tools import TarsProject
@@ -239,7 +259,7 @@ class TarsMCPServer:
 
         @self.server.call_tool()
         @handle_mcp_errors
-        async def call_tool(name: str, arguments: dict) -> list[types.TextContent]:
+        async def call_tool(name: str, arguments: dict) -> list[ReturnedPart]:
             return await self.call_tool(name, arguments)
 
     async def list_tools(self) -> list[types.Tool]:
@@ -264,8 +284,11 @@ class TarsMCPServer:
             )
         return tools
 
-    async def call_tool(self, name: str, arguments: dict) -> list[types.TextContent]:
-        """Run the named tool's flow as its owner, through Langflow's own project tool handler."""
+    async def call_tool(self, name: str, arguments: dict) -> list[ReturnedPart]:
+        """Run the named tool's flow as its owner, through Langflow's own project tool handler.
+
+        The text the flow answered comes first, then the files its Chat Output returned, as resources.
+        """
         tool = next((tool for tool in await _tools_for_chatting_user() if tool.name == name), None)
         if tool is None:
             msg = (
@@ -279,18 +302,34 @@ class TarsMCPServer:
         user_token = current_user_ctx.set(tool.owner_user)
         caller_token = authenticated_caller_ctx.set(tool.owner_user.id)
         call_token = librechat_call.set(librechat)
+        returned_files: list[str] = []
+        files_token = returned_files_ctx.set(returned_files)
         try:
-            return await handle_call_tool(
-                name=tool.project_tool_name,
-                arguments=arguments,
-                server=self.server,
-                project_id=tool.flow.folder_id,
-                is_action=True,
+            texts: list[ReturnedPart] = list(
+                await handle_call_tool(
+                    name=tool.project_tool_name,
+                    arguments=arguments,
+                    server=self.server,
+                    project_id=tool.flow.folder_id,
+                    is_action=True,
+                )
             )
         finally:
+            returned_files_ctx.reset(files_token)
             librechat_call.reset(call_token)
             authenticated_caller_ctx.reset(caller_token)
             current_user_ctx.reset(user_token)
+        if not returned_files:
+            return texts
+        call = librechat.call if librechat else "-"
+        head = f"[tars-files] call={call} flow={tool.flow.id}"
+        link_mode = wants_file_links(current_request_headers_ctx.get())
+        try:
+            files = await returned_file_parts(tool.flow.id, returned_files, head=head, link_mode=link_mode)
+        except Exception as e:  # noqa: BLE001 - the flow already answered; a file failure must not lose that answer
+            await logger.awarning(f"{head} could not return files: {type(e).__name__}: {e!s}")
+            return texts
+        return [*texts, *files]
 
     async def ensure_session_manager_running(self) -> None:
         if self._manager_started:
@@ -357,6 +396,94 @@ def get_tars_mcp_server() -> TarsMCPServer:
     if _mcp_server is None:
         _mcp_server = TarsMCPServer()
     return _mcp_server
+
+
+def _open_regular_file(path: Path) -> tuple[Any, int] | None:
+    """Opens ``path`` without following symlinks and returns ``(file_obj, size)``, or None."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            os.close(fd)
+            return None
+        return os.fdopen(fd, "rb"), st.st_size
+    except OSError:
+        os.close(fd)
+        return None
+
+
+@router.get("/output-files/{flow_id}/{file_name}")
+async def download_output_file(
+    flow_id: UUID,
+    file_name: str,
+    _caller: SystemCaller,
+    exp: str = "",
+    sig: str = "",
+    c: str = "",
+) -> StreamingResponse:
+    """Streams one published flow output file to LibreChat after verifying caller and HMAC signature."""
+    started = time.monotonic()
+    call = sanitize_call_id(c)
+    head = f"[tars-files] call={call} flow={flow_id}"
+    try:
+        expires = int(exp) if exp else None
+    except ValueError:
+        expires = None
+    sig_status = verify_output_file_signature(flow_id, file_name, expires, sig)
+    if sig_status != "ok":
+        await logger.awarning(f"{head} refused (403 {sig_status}) file={file_name!r}")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
+
+    resolved = await anyio.to_thread.run_sync(resolve_published_output, flow_id, file_name)
+    if resolved is None:
+        await logger.awarning(f"{head} refused (404 not_found) file={file_name!r}")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
+
+    path, display_name, _ = resolved
+    opened = await anyio.to_thread.run_sync(_open_regular_file, path)
+    if opened is None:
+        await logger.awarning(f"{head} refused (404 unreadable) file={file_name!r}")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
+    fh, size = opened
+
+    async def stream() -> AsyncIterator[bytes]:
+        sent_bytes = 0
+        completed = False
+        errored = False
+        try:
+            while True:
+                chunk = await anyio.to_thread.run_sync(fh.read, STREAM_CHUNK_BYTES)
+                if not chunk:
+                    break
+                sent_bytes += len(chunk)
+                yield chunk
+            completed = True
+            elapsed_ms = int((time.monotonic() - started) * 1000)
+            await logger.ainfo(f"{head} served name={display_name} bytes={sent_bytes} ms={elapsed_ms}")
+        except OSError as exc:
+            errored = True
+            await logger.awarning(f"{head} stream failed name={display_name}: {exc!s}")
+            raise
+        finally:
+            with anyio.CancelScope(shield=True):
+                if not completed and not errored:
+                    elapsed_ms = int((time.monotonic() - started) * 1000)
+                    await logger.awarning(
+                        f"{head} aborted name={display_name} sent={sent_bytes}/{size} ms={elapsed_ms}"
+                    )
+                await anyio.to_thread.run_sync(fh.close)
+
+    headers = {
+        "Content-Disposition": attachment_disposition(display_name),
+        "Content-Length": str(size),
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+    }
+    return StreamingResponse(stream(), media_type="application/octet-stream", headers=headers)
 
 
 @router.head("/mcp/streamable")

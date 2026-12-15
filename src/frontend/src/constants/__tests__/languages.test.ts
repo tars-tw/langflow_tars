@@ -8,8 +8,11 @@ describe("SUPPORTED_LANGUAGES", () => {
     localStorage.removeItem("languagePreference");
   });
 
-  it("offers Turkish as Türkçe", () => {
-    expect(SUPPORTED_LANGUAGES).toContainEqual({ code: "tr", label: "Türkçe" });
+  it("offers only Traditional Chinese and English", () => {
+    expect(SUPPORTED_LANGUAGES).toEqual([
+      { code: "zh-Hans", label: "繁體中文" },
+      { code: "en", label: "English" },
+    ]);
   });
 
   it("lists each language code once", () => {

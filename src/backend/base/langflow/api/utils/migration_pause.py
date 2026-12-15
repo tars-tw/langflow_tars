@@ -61,7 +61,9 @@ if TYPE_CHECKING:
 
 _READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 # What the admin still needs: a session, and the migration steps, which include ending the pause.
-_ALLOWED_PATHS = frozenset({"/api/v1/login", "/api/v1/refresh", "/api/v1/logout", "/api/v1/auto_login"})
+_ALLOWED_PATHS = frozenset(
+    {"/api/v1/login", "/api/v1/refresh", "/api/v1/logout", "/api/v1/auto_login", "/api/v1/tars/logout"}
+)
 _ALLOWED_PREFIX = "/api/v1/migration/"
 # These routes check administrator access before taking their write slot through
 # changes_the_instance. Middleware refusal would hide their authentication errors.
