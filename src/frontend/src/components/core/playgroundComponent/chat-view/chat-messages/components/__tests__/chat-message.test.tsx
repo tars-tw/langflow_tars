@@ -63,6 +63,10 @@ jest.mock("@/controllers/API/queries/messages", () => ({
   useUpdateMessage: () => ({ mutate: jest.fn() }),
 }));
 
+jest.mock("@/controllers/API/queries/files", () => ({
+  useGetDownloadFileMutation: () => ({ mutate: jest.fn() }),
+}));
+
 jest.mock("@/components/common/genericIconComponent", () => ({
   __esModule: true,
   default: ({ name, className }: { name?: string; className?: string }) => (
@@ -205,6 +209,84 @@ describe("ChatMessage Component", () => {
     render(<ChatMessage {...propsWithFiles} />);
     // Should render UserMessage with file preview (non-image files show File icon)
     expect(screen.getByTestId("forwarded-icon")).toBeInTheDocument();
+  });
+
+  it("shows the files a bot reply returned, as download cards", () => {
+    const botWithFiles = {
+      ...defaultProps,
+      chat: {
+        ...mockChat,
+        isSend: false,
+        sender_name: "AI",
+        files: [
+          "flow-1/報表 (2).xlsx",
+          { path: "flow-1/chart.png", type: "png", name: "chart.png" },
+        ],
+      },
+    };
+
+    render(<ChatMessage {...botWithFiles} />);
+
+    const files = screen.getByTestId("chat-message-files");
+    expect(files).toHaveTextContent("報表 (2).xlsx");
+    const image = files.querySelector("img");
+    expect(image?.getAttribute("src")).toContain(
+      "files/images/flow-1/chart.png",
+    );
+  });
+
+  it("skips empty or malformed file entries on a bot reply without crashing", () => {
+    const botWithMalformedFiles = {
+      ...defaultProps,
+      chat: {
+        ...mockChat,
+        isSend: false,
+        sender_name: "AI",
+        files: [
+          null as unknown as string,
+          42 as unknown as string,
+          { path: 123 as unknown as string, type: "csv", name: "bad.csv" },
+          { path: "", type: "", name: "" },
+          {
+            path: "flow-1/ok.csv",
+            type: 123 as unknown as string,
+            name: "ok.csv",
+          },
+        ],
+      },
+    };
+
+    render(<ChatMessage {...botWithMalformedFiles} />);
+
+    const files = screen.getByTestId("chat-message-files");
+    expect(files).toHaveTextContent("ok.csv");
+  });
+
+  it("omits the files container when files is not an array or holds only invalid entries", () => {
+    const nonArray = {
+      ...defaultProps,
+      chat: {
+        ...mockChat,
+        isSend: false,
+        sender_name: "AI",
+        files: "not-an-array" as unknown as string[],
+      },
+    };
+    const { rerender } = render(<ChatMessage {...nonArray} />);
+    expect(screen.queryByTestId("chat-message-files")).not.toBeInTheDocument();
+
+    rerender(
+      <ChatMessage
+        {...defaultProps}
+        chat={{
+          ...mockChat,
+          isSend: false,
+          sender_name: "AI",
+          files: [null as unknown as string, { path: "", type: "", name: "" }],
+        }}
+      />,
+    );
+    expect(screen.queryByTestId("chat-message-files")).not.toBeInTheDocument();
   });
 
   it("renders bot message when no text and no files", () => {

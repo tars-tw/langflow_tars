@@ -354,7 +354,7 @@
   "canvas.zoomToFit": "Auf Bildschirm anpassen",
   "canvasControls.expandAll": "Alles erweitern",
   "canvasControls.minimizeAll": "Alles minimieren",
-  "chat.attachFileTooltip": "Datei anhängen (Bilder, PDF, CSV, DOCX, TXT, MD, JSON, YAML, XML, HTML, Quellcode-Dateien)",
+  "chat.attachFileTooltip": "Datei anhängen (Bilder, PDF, CSV, XLSX, XLS, DOCX, TXT, MD, JSON, YAML, XML, HTML, Quellcode-Dateien)",
   "chat.cancelRename": "Umbenennen abbrechen",
   "chat.cannotOpenDescription": "Dies ist kein Chat-Ablauf.",
   "chat.cannotOpenTitle": "Der Chat lässt sich nicht öffnen",

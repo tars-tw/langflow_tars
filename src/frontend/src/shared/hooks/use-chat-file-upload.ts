@@ -7,10 +7,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import ShortUniqueId from "short-unique-id";
-import {
-  FS_ERROR_TEXT,
-  SN_ERROR_TEXT,
-} from "@/constants/file-upload-constants";
+import { SN_ERROR_TEXT } from "@/constants/file-upload-constants";
 import { usePostUploadFile } from "@/controllers/API/queries/files/use-post-upload-file";
 import { ENABLE_FILES_ON_PLAYGROUND } from "@/customization/feature-flags";
 import useFileSizeValidator from "@/shared/hooks/use-file-size-validator";
@@ -45,7 +42,7 @@ export const useChatFileUpload = ({
       if (!isAllowedChatAttachmentFile(file)) {
         setErrorData({
           title: t("errors.upload"),
-          list: [FS_ERROR_TEXT, SN_ERROR_TEXT],
+          list: [t("misc.fsErrorText"), SN_ERROR_TEXT],
         });
         return;
       }
@@ -79,7 +76,7 @@ export const useChatFileUpload = ({
               return newFiles;
             });
           },
-          onError: (error: AxiosError<{ detail?: string }>) => {
+          onError: (_error: AxiosError<{ detail?: string }>) => {
             setFiles((prev) => {
               const newFiles = [...prev];
               const updatedIndex = newFiles.findIndex((f) => f.id === id);
@@ -104,7 +101,7 @@ export const useChatFileUpload = ({
         },
       );
     },
-    [currentFlowId, isUploadEnabled, mutate, setErrorData, setFiles],
+    [currentFlowId, isUploadEnabled, mutate, setErrorData, setFiles, t],
   );
 
   const handleFiles = useCallback(

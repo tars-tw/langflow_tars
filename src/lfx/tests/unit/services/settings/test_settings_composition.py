@@ -399,6 +399,18 @@ def test_critical_defaults_unchanged():
     assert settings.knowledge_base_storage_pool_size == 20
 
 
+def test_mcp_progress_notifications_default_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """TARS fork default: without it a Workflow tool call longer than LibreChat's MCP timeout is cut off."""
+    monkeypatch.delenv("LANGFLOW_MCP_SERVER_ENABLE_PROGRESS_NOTIFICATIONS", raising=False)
+    assert Settings(_env_file=None).mcp_server_enable_progress_notifications is True
+
+
+def test_mcp_progress_notifications_can_be_turned_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The documented opt-out: Workflow tool calls are then capped at LibreChat's MCP timeout again."""
+    monkeypatch.setenv("LANGFLOW_MCP_SERVER_ENABLE_PROGRESS_NOTIFICATIONS", "false")
+    assert Settings(_env_file=None).mcp_server_enable_progress_notifications is False
+
+
 def test_database_tls_files_dir_reads_operator_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("LANGFLOW_DATABASE_TLS_FILES_DIR", str(tmp_path))
     assert Settings(_env_file=None).database_tls_files_dir == tmp_path

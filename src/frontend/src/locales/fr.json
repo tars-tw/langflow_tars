@@ -354,7 +354,7 @@
   "canvas.zoomToFit": "Ajustement à l'écran",
   "canvasControls.expandAll": "Tout développer",
   "canvasControls.minimizeAll": "Tout réduire",
-  "chat.attachFileTooltip": "Joindre un fichier (images, PDF, CSV, DOCX, TXT, MD, JSON, YAML, XML, HTML, fichiers de code)",
+  "chat.attachFileTooltip": "Joindre un fichier (images, PDF, CSV, XLSX, XLS, DOCX, TXT, MD, JSON, YAML, XML, HTML, fichiers de code)",
   "chat.cancelRename": "Annuler le renommage",
   "chat.cannotOpenDescription": "Ce n'est pas un flux de conversation.",
   "chat.cannotOpenTitle": "Impossible d'ouvrir la discussion",

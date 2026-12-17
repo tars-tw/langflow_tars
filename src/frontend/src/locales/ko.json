@@ -164,7 +164,7 @@
   "chat.noSpeechDetected": "음성이 들리지 않았습니다. 다시 시도하세요.",
   "chat.failedToStartSpeechRecognition": "음성 인식을 시작하지 못했습니다. 다시 시도하세요.",
   "chat.dropHere": "여기에 놓으세요",
-  "chat.attachFileTooltip": "파일 첨부 (이미지, pdf, csv, docx, txt, md, json, yaml, xml, html, 코드 파일)",
+  "chat.attachFileTooltip": "파일 첨부 (이미지, pdf, csv, xlsx, xls, docx, txt, md, json, yaml, xml, html, 코드 파일)",
   "chat.inspectSessionDescription": "세션의 모든 메시지를 보고 편집합니다.",
   "flow.buildSuccess": "빌드 완료 ✨",
   "flow.buildStatus": "빌드해서 상태를 확인하세요.",

@@ -354,7 +354,7 @@
   "canvas.zoomToFit": "画面に合わせる",
   "canvasControls.expandAll": "すべて展開",
   "canvasControls.minimizeAll": "すべて最小化",
-  "chat.attachFileTooltip": "ファイルを添付する（画像、PDF、CSV、DOCX、TXT、MD、JSON、YAML、XML、HTML、コードファイル）",
+  "chat.attachFileTooltip": "ファイルを添付する（画像、PDF、CSV、XLSX、XLS、DOCX、TXT、MD、JSON、YAML、XML、HTML、コードファイル）",
   "chat.cancelRename": "名前変更をキャンセル",
   "chat.cannotOpenDescription": "これはチャットフローではありません。",
   "chat.cannotOpenTitle": "チャットが開けません",

@@ -10,11 +10,13 @@ import HumanInputCard from "@/components/core/chatComponents/HumanInputCard";
 import { findHumanInputContent } from "@/controllers/API/agui/human-input-card";
 import { useUpdateMessage } from "@/controllers/API/queries/messages";
 import { CustomMarkdownField } from "@/customization/components/custom-markdown-field";
+import FileCard from "@/modals/IOModal/components/chatView/fileComponent/components/file-card";
 import useAlertStore from "@/stores/alertStore";
 import useFlowStore from "@/stores/flowStore";
 import useFlowsManagerStore from "@/stores/flowsManagerStore";
 import type { chatMessagePropsType } from "@/types/components";
 import { cn } from "@/utils/utils";
+import { extractFileInfo } from "../../utils/file-utils";
 import { useMessageDuration } from "../hooks/use-message-duration";
 import { useStreamingMessage } from "../hooks/use-streaming-message";
 import {
@@ -176,6 +178,32 @@ export const BotMessage = memo(
         Boolean(editMessage),
       );
 
+    // TARS: files the flow's Chat Output returned with the reply (defensive against malformed entries).
+    const returnedFiles = Array.isArray(chat.files)
+      ? chat.files.flatMap((file) => {
+          if (!file) return [];
+          if (typeof file !== "string" && typeof file !== "object") return [];
+          if (
+            typeof file === "object" &&
+            "path" in file &&
+            typeof file.path !== "string"
+          ) {
+            return [];
+          }
+          const info = extractFileInfo(file);
+          if (typeof info.path !== "string" || !info.path) return [];
+          const encodedPath = info.path
+            .replace(/\\/g, "/")
+            .split("/")
+            .map((segment) => encodeURIComponent(segment))
+            .join("/");
+          const fileName = typeof info.name === "string" ? info.name : "";
+          const fileType =
+            typeof info.type === "string" ? info.type.toLowerCase() : "";
+          return [{ path: info.path, encodedPath, fileName, fileType }];
+        })
+      : [];
+
     if (isBlankPlaceholder) return null;
 
     return (
@@ -311,6 +339,23 @@ export const BotMessage = memo(
                         </div>
                       </div>
                     </div>
+                  </div>
+                )}
+
+                {/* TARS: files the flow's Chat Output returned with the reply. */}
+                {returnedFiles.length > 0 && (
+                  <div
+                    className="mt-2 flex w-full flex-col gap-2"
+                    data-testid="chat-message-files"
+                  >
+                    {returnedFiles.map((file, index) => (
+                      <FileCard
+                        key={`${file.path}-${index}`}
+                        fileName={file.fileName}
+                        path={file.encodedPath}
+                        fileType={file.fileType}
+                      />
+                    ))}
                   </div>
                 )}
               </div>
