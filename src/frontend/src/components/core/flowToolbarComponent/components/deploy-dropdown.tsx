@@ -61,6 +61,12 @@ export default function PublishDropdown({
     useCopyToClipboard({ resetDelay: 2000 });
   const hasIO = useFlowStore((state) => state.hasIO);
   const isAuth = useAuthStore((state) => !!state.autoLogin);
+  // TARS: the MCP server page is the project creator's alone; hide it on flows shared with
+  // this user (a flow's owner is always its project's creator).
+  const ownsFlow = useAuthStore(
+    (state) =>
+      !currentFlow?.user_id || currentFlow.user_id === state.userData?.id,
+  );
   const { can } = usePermissions();
   // Publishing changes the flow's access settings → gate on write. Only the
   // publish controls are gated; the rest of the menu (API access, export,
@@ -161,24 +167,26 @@ export default function PublishDropdown({
             <IconComponent name="Download" className={`icon-size mr-2`} />
             <span>{t("misc.export")}</span>
           </DropdownMenuItem>
-          <CustomLink
-            className={cn("flex-1")}
-            to={`/mcp/folder/${folderId}`}
-            target={customMcpOpen()}
-          >
-            <DropdownMenuItem
-              className="deploy-dropdown-item group"
-              onClick={() => {}}
-              data-testid="mcp-server-item"
+          {ownsFlow && (
+            <CustomLink
+              className={cn("flex-1")}
+              to={`/mcp/folder/${folderId}`}
+              target={customMcpOpen()}
             >
-              <IconComponent name="Mcp" className={`icon-size mr-2`} />
-              <span>{t("misc.mcpServer")}</span>
-              <IconComponent
-                name="ExternalLink"
-                className={`icon-size ml-auto hidden group-hover:block`}
-              />
-            </DropdownMenuItem>
-          </CustomLink>
+              <DropdownMenuItem
+                className="deploy-dropdown-item group"
+                onClick={() => {}}
+                data-testid="mcp-server-item"
+              >
+                <IconComponent name="Mcp" className={`icon-size mr-2`} />
+                <span>{t("misc.mcpServer")}</span>
+                <IconComponent
+                  name="ExternalLink"
+                  className={`icon-size ml-auto hidden group-hover:block`}
+                />
+              </DropdownMenuItem>
+            </CustomLink>
+          )}
           {ENABLE_WIDGET && (
             <DropdownMenuItem
               onClick={() => setOpenEmbedModal(true)}

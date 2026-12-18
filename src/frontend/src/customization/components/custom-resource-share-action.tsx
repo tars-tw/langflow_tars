@@ -1,3 +1,10 @@
+import { useTranslation } from "react-i18next";
+import { FolderSelectItem } from "@/components/core/folderSidebarComponent/components/sideBarFolderButtons/components/folder-select-item";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { useTarsProjectShares } from "@/customization/hooks/use-tars-project-shares";
+import { requestProjectShare } from "@/customization/utils/tars-workflow-share";
+import { useFolderStore } from "@/stores/foldersStore";
+
 export type CustomShareResourceType =
   | "deployment"
   | "project"
@@ -15,10 +22,43 @@ export interface CustomResourceShareActionProps {
   display?: "icon" | "label" | "menu";
 }
 
-// OSS no-op. Enterprise replaces this seam with share administration for
-// non-flow resources while preserving the OSS navigation and action layouts.
+// OSS no-op for everything but the project menu. TARS: a project's creator, or someone they made
+// an owner, gets 「分享」, which asks LibreChat (the page around the Workflow iframe) to open
+// its share dialog; the shares themselves live in pwc_tars.
 export default function CustomResourceShareAction(
-  _: CustomResourceShareActionProps,
+  props: CustomResourceShareActionProps,
 ) {
-  return null;
+  if (props.resourceType !== "project" || props.display !== "menu") {
+    return null;
+  }
+  return <TarsProjectShareMenuItem {...props} />;
+}
+
+function TarsProjectShareMenuItem({
+  resourceId,
+  resourceName,
+}: CustomResourceShareActionProps) {
+  const { t } = useTranslation();
+  const { canShare } = useTarsProjectShares();
+  const project = useFolderStore((state) =>
+    state.folders?.find((folder) => folder.id === resourceId),
+  );
+  if (!canShare(project)) {
+    return null;
+  }
+  return (
+    <DropdownMenuItem
+      data-testid="btn-share-project"
+      className="text-xs"
+      onClick={(e) => {
+        e.stopPropagation();
+        requestProjectShare(resourceId, project?.name ?? resourceName ?? "");
+      }}
+    >
+      <FolderSelectItem
+        name={t("tars.workflowShare.share")}
+        iconName="Share2"
+      />
+    </DropdownMenuItem>
+  );
 }
