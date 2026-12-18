@@ -16,6 +16,7 @@ from httpx import AsyncClient
 from langflow.initial_setup.constants import STARTER_FOLDER_NAME
 from langflow.initial_setup.setup import (
     copy_profile_pictures,
+    create_or_update_starter_projects,
     detect_github_url,
     filter_starter_projects_by_available_components,
     get_project_data,
@@ -224,6 +225,38 @@ async def test_create_or_update_starter_projects():
         db_project_names = {flow.name for flow in folder.flows}
 
         assert db_project_names == expected_project_names
+
+
+@pytest.mark.usefixtures("client")
+@pytest.mark.parametrize(("changed", "writes"), [("version", False), ("code", True)])
+async def test_starter_files_are_not_rewritten_for_dependency_versions_only(changed, writes):
+    """A developer's installed package versions must not dirty the tracked template files."""
+
+    def update(project_data, _all_types_dict):
+        updated = deepcopy(project_data)
+        for node in updated["nodes"]:
+            node_data = node["data"]["node"]
+            if changed == "version":
+                for dependency in node_data.get("metadata", {}).get("dependencies", {}).get("dependencies", []):
+                    dependency["version"] = "0.0.0-local"
+            elif "code" in node_data.get("template", {}):
+                node_data["template"]["code"]["value"] = "# changed"
+        return updated
+
+    all_types_dict = await get_and_cache_all_types_dict(get_settings_service())
+    with (
+        patch("langflow.initial_setup.setup.update_projects_components_with_latest_component_versions", update),
+        patch("langflow.initial_setup.setup.update_project_file", new_callable=AsyncMock) as write_file,
+    ):
+        await create_or_update_starter_projects(all_types_dict)
+
+    assert bool(write_file.await_count) is writes
+
+    async with session_scope() as session:
+        stmt = select(Folder).options(selectinload(Folder.flows)).where(Folder.name == STARTER_FOLDER_NAME)
+        folder = (await session.exec(stmt)).first()
+        stored = orjson.dumps([flow.data for flow in folder.flows]).decode()
+    assert ("0.0.0-local" if changed == "version" else "# changed") in stored
 
 
 # Some starter projects require integration
