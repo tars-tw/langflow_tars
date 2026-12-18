@@ -92,6 +92,24 @@ def _merge_node_metadata(current_metadata, latest_metadata):
     return latest_metadata
 
 
+def _differs_beyond_dependency_versions(project_data: dict, updated_project_data: dict) -> bool:
+    """Whether an update changes more than the dependency versions recorded for each component.
+
+    Those versions come from the running environment, so writing them back would dirty the
+    tracked template files whenever a developer's packages differ from the lockfile.
+    """
+
+    def without_versions(data: dict) -> dict:
+        data = deepcopy(data)
+        for node in data.get("nodes", []):
+            metadata = node.get("data", {}).get("node", {}).get("metadata") or {}
+            for dependency in (metadata.get("dependencies") or {}).get("dependencies") or []:
+                dependency.pop("version", None)
+        return data
+
+    return without_versions(project_data) != without_versions(updated_project_data)
+
+
 def update_projects_components_with_latest_component_versions(project_data, all_types_dict):
     all_types_dict_flat = flatten_components_with_aliases(all_types_dict)
 
@@ -1418,8 +1436,10 @@ async def create_or_update_starter_projects(all_types_dict: dict) -> None:
                 )
                 updated_project_data = update_edges_with_latest_component_versions(updated_project_data)
                 if updated_project_data != project_data:
+                    write_file = _differs_beyond_dependency_versions(project_data, updated_project_data)
                     project_data = updated_project_data
-                    await update_project_file(project_path, project, updated_project_data)
+                    if write_file:
+                        await update_project_file(project_path, project, updated_project_data)
 
                 try:
                     # Create the updated starter project
