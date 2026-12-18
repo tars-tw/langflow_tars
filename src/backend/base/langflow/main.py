@@ -1092,10 +1092,15 @@ def create_app():
         )
         raise RuntimeError(msg)
 
+    from langflow.services.tars.authorization import activate_tars_authorization
     from langflow.services.tars.models import register_tars_model_provider
 
     # Before any model picker is built, so TARS is in the provider tables every worker serves.
     register_tars_model_provider()
+    # Workflow projects shared through pwc_tars; inert until LANGFLOW_AUTHZ_ENABLED=true. A startup
+    # hook, since initialize_services() puts the OSS authorization service back during startup.
+    if activate_tars_authorization not in _enterprise_lifespan_hooks["startup"]:
+        _enterprise_lifespan_hooks["startup"].append(activate_tars_authorization)
 
     from langflow.utils.version import get_version_info
 

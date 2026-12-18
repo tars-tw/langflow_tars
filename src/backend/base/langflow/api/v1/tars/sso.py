@@ -29,7 +29,7 @@ from langflow.services.auth.refresh_tokens import revoke_refresh_token
 from langflow.services.auth.service import AuthService
 from langflow.services.database.models.user.model import User
 from langflow.services.deps import get_auth_service, get_settings_service, get_variable_service
-from langflow.services.tars.accounts import find_system_account, find_tars_account
+from langflow.services.tars.accounts import find_system_account, find_tars_account, remember_display_name
 from langflow.services.tars.actor import ACTOR_COOKIE, encode_actor
 from langflow.services.tars.ticket import (
     TARS_PROVIDER,
@@ -81,6 +81,7 @@ async def _resolve_user(ticket: TarsTicket, db: DbSession) -> User:
         name=ticket.name,
     )
     user = await auth._materialize_external_user(identity, db)  # noqa: SLF001
+    await remember_display_name(db, ticket.tars_id, ticket.name)
     if user.is_superuser != ticket.is_admin:
         user.is_superuser = ticket.is_admin
         db.add(user)

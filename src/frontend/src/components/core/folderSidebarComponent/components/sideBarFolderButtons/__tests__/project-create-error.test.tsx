@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import SideBarFoldersButtonsComponent from "..";
 
@@ -32,6 +33,16 @@ jest.mock("@tanstack/react-query", () => ({
   ...jest.requireActual("@tanstack/react-query"),
   useIsFetching: () => 0,
   useIsMutating: () => 0,
+}));
+
+// TARS: shared-project labels and the share menu read pwc_tars shares through react-query.
+jest.mock("@/customization/hooks/use-tars-project-shares", () => ({
+  useTarsProjectShares: () => ({
+    enabled: false,
+    settled: true,
+    shareOf: () => undefined,
+    canShare: () => false,
+  }),
 }));
 
 jest.mock("react-i18next", () => ({
@@ -392,8 +403,15 @@ describe("project creation and upload errors", () => {
 
     expect(screen.getByTestId("sidebar-nav-own-id")).toBeInTheDocument();
     expect(screen.getByTestId("sidebar-nav-foreign-id")).toBeInTheDocument();
-    const ownLabel = screen.getByText("Starter Project");
-    const foreignLabel = screen.getByText("Starter Project — other-user");
+    // TARS: a foreign row shows the name over an owner line, not "<name> — <owner>".
+    const ownLabel = within(screen.getByTestId("sidebar-nav-own-id")).getByText(
+      "Starter Project",
+    );
+    const foreignRow = screen.getByTestId("sidebar-nav-foreign-id");
+    const foreignLabel = within(foreignRow).getByText("Starter Project");
+    expect(
+      within(foreignRow).getByTestId("project-share-detail"),
+    ).toBeInTheDocument();
     fireEvent.doubleClick(foreignLabel);
 
     expect(

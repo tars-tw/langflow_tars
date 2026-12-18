@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from sqlmodel import select
+from sqlmodel import col, select
 
 from langflow.services.database.models.auth import SSOUserProfile
 from langflow.services.database.models.user.crud import get_user_by_id, get_user_by_username
@@ -50,6 +50,42 @@ async def find_tars_id(db: AsyncSession, user_id: UUID) -> str | None:
         SSOUserProfile.user_id == user_id,
     )
     return (await db.exec(stmt)).first()
+
+
+_DISPLAY_NAME_MAX = 200
+
+
+async def remember_display_name(db: AsyncSession, tars_id: str, name: str | None) -> None:
+    """Keep the pwc_tars display name a sign-in ticket carries, for labels such as a project's owner.
+
+    Langflow's own external sign-in stores only the email, so the name goes in ``first_name``.
+    A ticket without a name leaves the stored one alone.
+    """
+    name = (name or "").strip()[:_DISPLAY_NAME_MAX]
+    if not name:
+        return
+    stmt = select(SSOUserProfile).where(
+        SSOUserProfile.sso_provider == TARS_PROVIDER,
+        SSOUserProfile.sso_user_id == tars_id,
+    )
+    profile = (await db.exec(stmt)).first()
+    if profile is not None and profile.first_name != name:
+        profile.first_name = name
+        db.add(profile)
+        await db.flush()
+
+
+async def display_names(db: AsyncSession, user_ids: set[UUID]) -> dict[UUID, str]:
+    """Each account's pwc_tars display name, falling back to its Langflow username."""
+    if not user_ids:
+        return {}
+    users = (await db.exec(select(User.id, User.username).where(col(User.id).in_(user_ids)))).all()
+    stmt = select(SSOUserProfile.user_id, SSOUserProfile.first_name).where(
+        SSOUserProfile.sso_provider == TARS_PROVIDER,
+        col(SSOUserProfile.user_id).in_(user_ids),
+    )
+    named = {user_id: first_name for user_id, first_name in (await db.exec(stmt)).all() if first_name}
+    return dict(users) | named
 
 
 async def find_system_account(db: AsyncSession) -> User | None:
