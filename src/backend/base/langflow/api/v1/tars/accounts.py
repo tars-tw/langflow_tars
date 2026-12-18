@@ -12,6 +12,7 @@ from langflow.api.utils import DbSession, DbSessionReadOnly
 from langflow.services.tars.accounts import list_tars_accounts
 from langflow.services.tars.service_auth import TarsService
 from langflow.services.tars.transfer import TransferError, transfer_account
+from langflow.services.tars.workflow_shares import schedule_forget_project_shares
 
 router = APIRouter(tags=["TARS"], include_in_schema=False, dependencies=[TarsService])
 
@@ -49,6 +50,8 @@ async def transfer(tars_id: str, body: TransferRequest, db: DbSession) -> Transf
         result = await transfer_account(db, tars_id, label=body.label.strip(), deactivate=body.deactivate)
     except TransferError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    # Their projects are no longer theirs to share: the shares go with the hand-over.
+    schedule_forget_project_shares(owner_tars_ids=[tars_id])
     if result.moved or result.deactivated:
         logger.info(
             f"Transferred {result.moved} flow(s) of tars user {tars_id} to the system account"

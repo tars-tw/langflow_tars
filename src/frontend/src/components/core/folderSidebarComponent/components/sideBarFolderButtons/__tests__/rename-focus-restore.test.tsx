@@ -24,6 +24,16 @@ jest.mock("@tanstack/react-query", () => ({
   useIsMutating: () => 0,
 }));
 
+// TARS: shared-project labels and the share menu read pwc_tars shares through react-query.
+jest.mock("@/customization/hooks/use-tars-project-shares", () => ({
+  useTarsProjectShares: () => ({
+    enabled: false,
+    settled: true,
+    shareOf: () => undefined,
+    canShare: () => false,
+  }),
+}));
+
 jest.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: jest.fn() },
   useTranslation: () => ({

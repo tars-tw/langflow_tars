@@ -25,6 +25,16 @@ jest.mock("@tanstack/react-query", () => ({
   useIsMutating: () => 0,
 }));
 
+// TARS: shared-project labels and the share menu read pwc_tars shares through react-query.
+jest.mock("@/customization/hooks/use-tars-project-shares", () => ({
+  useTarsProjectShares: () => ({
+    enabled: false,
+    settled: true,
+    shareOf: () => undefined,
+    canShare: () => false,
+  }),
+}));
+
 jest.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: jest.fn() },
   useTranslation: () => ({
@@ -274,12 +284,20 @@ describe("project name tooltip", () => {
   it("keeps the title identical to the rendered name", () => {
     render(<SideBarFoldersButtonsComponent handleChangeFolder={jest.fn()} />);
 
-    for (const folder of [OWN_FOLDER, SHARED_FOLDER]) {
-      const cell = nameCellFor(folder.id);
-      // A title that drifts from the text is worse than none: the tooltip
-      // would claim a different project than the row it belongs to.
-      expect(cell).toHaveAttribute("title", cell?.textContent ?? "");
-    }
+    // A title that drifts from the text is worse than none: the tooltip
+    // would claim a different project than the row it belongs to.
+    const ownCell = nameCellFor(OWN_FOLDER.id);
+    expect(ownCell).toHaveAttribute("title", ownCell?.textContent ?? "");
+
+    // TARS: a shared row shows the name over an owner line; its title keeps the
+    // "<name> — <owner>" form, so it leads with the rendered name.
+    const sharedCell = nameCellFor(SHARED_FOLDER.id);
+    const sharedName = sharedCell?.querySelector(".truncate")?.textContent;
+    expect(sharedName).toBe(SHARED_FOLDER.name);
+    expect(sharedCell).toHaveAttribute(
+      "title",
+      `${sharedName} — ${SHARED_FOLDER.owner_username}`,
+    );
   });
 
   it("renders a custom footer without disabled file-management items", () => {
