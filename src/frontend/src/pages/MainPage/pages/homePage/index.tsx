@@ -279,6 +279,9 @@ const HomePage = ({ type }: { type: "flows" | "components" | "mcp" }) => {
                 <div className="flex h-full flex-col justify-start">
                   <HeaderComponent
                     folderName={folderDisplayName}
+                    // TARS: the MCP server tab publishes the creator's flows with the creator's
+                    // API keys, so it is theirs alone, not for people the project is shared with.
+                    showMcpTab={currentFolder?.is_owner !== false}
                     flowType={flowType}
                     setFlowType={setFlowType}
                     view={view}
