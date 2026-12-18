@@ -4387,5 +4387,13 @@
   "knowledge.filesSkipped": "一部のファイルはスキップされました。サポートされているファイル形式のみアップロードされました。除外されたファイル：",
   "settings.dbProviders.requiresFields": "{{provider}} には {{fields}} が必要です。",
   "extensions.componentsDeltaInBundle": "{{bundle}} のコンポーネント {{sign}}{{count}}",
-  "extensions.componentsDelta": "コンポーネント {{sign}}{{count}}"
+  "extensions.componentsDelta": "コンポーネント {{sign}}{{count}}",
+  "tars.workflowShare.share": "Share",
+  "tars.workflowShare.mine": "Mine",
+  "tars.workflowShare.sharedWithMe": "Shared with me",
+  "tars.workflowShare.owner": "Owner: {{owner}}",
+  "tars.workflowShare.ownerLine": "Owner: {{owner}} · {{role}}",
+  "tars.workflowShare.role.viewer": "Viewer",
+  "tars.workflowShare.role.editor": "Editor",
+  "tars.workflowShare.role.owner": "Owner"
 }

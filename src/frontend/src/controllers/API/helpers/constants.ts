@@ -61,6 +61,8 @@ export const URLs = {
   EXTENSIONS: `extensions`,
   AUTHZ_ME_PERMISSIONS: `authz/me/permissions`,
   AUTHZ_SHARES: `authz/shares`,
+  // TARS: projects shared with the signed-in user through pwc_tars
+  TARS_WORKFLOW_SHARES: `tars/workflow-shares/mine`,
 } as const;
 
 // IMPORTANT: FOLDERS endpoint now points to 'projects' for backward compatibility

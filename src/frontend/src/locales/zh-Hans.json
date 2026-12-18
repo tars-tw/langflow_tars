@@ -4389,5 +4389,13 @@
   "extensions.componentsDelta": "{{sign}}{{count}} 個元件",
   "settings.dbProviders.sqliteDescription": "SQLite 會將向量儲存在 {{appName}} 所在機器的磁碟上，且預設為啟用。在此選擇它，會將其設為新知識庫的預設供應商。",
   "settings.dbProviders.sqliteSelected": "已選擇 SQLite",
-  "settings.dbProviders.providers.sqlite.description": "{{appName}} 內建的本機向量儲存。不需要額外設定。"
+  "settings.dbProviders.providers.sqlite.description": "{{appName}} 內建的本機向量儲存。不需要額外設定。",
+  "tars.workflowShare.share": "分享",
+  "tars.workflowShare.mine": "我的",
+  "tars.workflowShare.sharedWithMe": "分享給我",
+  "tars.workflowShare.owner": "擁有者：{{owner}}",
+  "tars.workflowShare.ownerLine": "擁有者：{{owner}} · {{role}}",
+  "tars.workflowShare.role.viewer": "檢視者",
+  "tars.workflowShare.role.editor": "編輯者",
+  "tars.workflowShare.role.owner": "擁有者"
 }
