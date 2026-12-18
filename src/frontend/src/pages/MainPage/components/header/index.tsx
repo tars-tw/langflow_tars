@@ -33,6 +33,8 @@ interface HeaderComponentProps {
    */
   onNewFlow?: () => void;
   folderName?: string;
+  /** TARS: false hides the MCP server tab (a project shared with this user). */
+  showMcpTab?: boolean;
   setSearch: (search: string) => void;
   isEmptyFolder: boolean;
   selectedFlows: string[];
@@ -40,6 +42,7 @@ interface HeaderComponentProps {
 
 const HeaderComponent = ({
   folderName = "",
+  showMcpTab = true,
   flowType,
   setFlowType,
   view,
@@ -77,12 +80,12 @@ const HeaderComponent = ({
   // If current flowType is not available based on feature flag, switch to flows
   useEffect(() => {
     if (
-      (flowType === "mcp" && !isMCPEnabled) ||
+      (flowType === "mcp" && (!isMCPEnabled || !showMcpTab)) ||
       (flowType === "components" && isMCPEnabled)
     ) {
       setFlowType("flows");
     }
-  }, [flowType, isMCPEnabled, setFlowType]);
+  }, [flowType, isMCPEnabled, showMcpTab, setFlowType]);
 
   const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
     setDebouncedSearch(e.target.value);
@@ -96,7 +99,7 @@ const HeaderComponent = ({
   // Determine which tabs to show based on feature flags
   const tabTypes = [
     "flows",
-    ...(isMCPEnabled ? ["mcp"] : ["components"]),
+    ...(isMCPEnabled ? (showMcpTab ? ["mcp"] : []) : ["components"]),
     ...(isDeploymentsEnabled ? ["deployments"] : []),
   ];
 

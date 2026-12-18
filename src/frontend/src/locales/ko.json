@@ -4386,5 +4386,13 @@
   "knowledge.filesSkipped": "Some files were skipped. Only supported file types were uploaded. Excluded files:",
   "settings.dbProviders.requiresFields": "{{provider}} requires {{fields}}.",
   "extensions.componentsDeltaInBundle": "{{sign}}{{count}} components in {{bundle}}",
-  "extensions.componentsDelta": "{{sign}}{{count}} components"
+  "extensions.componentsDelta": "{{sign}}{{count}} components",
+  "tars.workflowShare.share": "Share",
+  "tars.workflowShare.mine": "Mine",
+  "tars.workflowShare.sharedWithMe": "Shared with me",
+  "tars.workflowShare.owner": "Owner: {{owner}}",
+  "tars.workflowShare.ownerLine": "Owner: {{owner}} · {{role}}",
+  "tars.workflowShare.role.viewer": "Viewer",
+  "tars.workflowShare.role.editor": "Editor",
+  "tars.workflowShare.role.owner": "Owner"
 }

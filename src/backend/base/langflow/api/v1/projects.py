@@ -152,6 +152,7 @@ from langflow.services.replacement_hooks import (
 )
 from langflow.services.schema import ServiceType
 from langflow.services.storage.service import StorageService
+from langflow.services.tars.workflow_shares import schedule_forget_project_shares
 from langflow.services.triggers.reconciliation import reconcile_flow_triggers_safely
 from langflow.utils.canonical_json import canonical_json_digest
 
@@ -2568,6 +2569,8 @@ async def delete_project(
         if composer_project_name is not None:
             await stop_deleted_project_composer(project_id, composer_project_name)
         await finalize_flow_memory_base_cleanup(memory_base_cleanups)
+        # TARS: the project's Workflow shares live in pwc_tars; drop them too (best effort).
+        schedule_forget_project_shares(project_ids=[project_id])
         return Response(status_code=status.HTTP_204_NO_CONTENT)
     except HTTPException:
         # Preserve intentional client errors (e.g. the reserved UUID5 flow

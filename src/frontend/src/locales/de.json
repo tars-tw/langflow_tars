@@ -4387,5 +4387,13 @@
   "knowledge.filesSkipped": "Einige Dateien wurden übersprungen. Nur unterstützte Dateitypen wurden hochgeladen. Ausgeschlossene Dateien:",
   "settings.dbProviders.requiresFields": "{{provider}} erfordert {{fields}}.",
   "extensions.componentsDeltaInBundle": "{{sign}}{{count}} Komponenten in {{bundle}}",
-  "extensions.componentsDelta": "{{sign}}{{count}} Komponenten"
+  "extensions.componentsDelta": "{{sign}}{{count}} Komponenten",
+  "tars.workflowShare.share": "Share",
+  "tars.workflowShare.mine": "Mine",
+  "tars.workflowShare.sharedWithMe": "Shared with me",
+  "tars.workflowShare.owner": "Owner: {{owner}}",
+  "tars.workflowShare.ownerLine": "Owner: {{owner}} · {{role}}",
+  "tars.workflowShare.role.viewer": "Viewer",
+  "tars.workflowShare.role.editor": "Editor",
+  "tars.workflowShare.role.owner": "Owner"
 }

@@ -1,6 +1,7 @@
 import { useIsFetching, useIsMutating } from "@tanstack/react-query";
 import {
   type CSSProperties,
+  Fragment,
   type ReactNode,
   useEffect,
   useLayoutEffect,
@@ -34,6 +35,7 @@ import {
 import { useGetDownloadFolders } from "@/controllers/API/queries/folders/use-get-download-folders";
 import {
   CustomProjectSidebarProjectLabel,
+  CustomProjectSidebarSectionHeader,
   getCustomProjectSidebarProjectTitle,
   useCustomProjectSidebar,
 } from "@/customization/components/custom-project-sidebar";
@@ -542,110 +544,118 @@ const SideBarFoldersButtonsComponent = ({
                       {t("sidebar.emptyMessage")}
                     </div>
                   ) : (
-                    projectSidebar.projects.map((item) => {
+                    projectSidebar.projects.map((item, index) => {
                       const editFolderName = editFolders?.filter(
                         (folder) => folder.id === item.id,
                       )[0];
                       return (
-                        <SidebarMenuItem
-                          key={item.id}
-                          className="group/menu-button"
-                          data-project-id={item.id}
-                          onMouseEnter={() => setHoveredFolderId(item.id!)}
-                          onMouseLeave={() => setHoveredFolderId(null)}
-                        >
-                          <div className="relative flex w-full">
-                            <ProjectRenamePermission projectId={item.id!}>
-                              {(canRename) => (
-                                <SidebarMenuButton
-                                  size="md"
-                                  onDragOver={(e) => dragOver(e, item.id!)}
-                                  onDragEnter={(e) => dragEnter(e, item.id!)}
-                                  onDragLeave={dragLeave}
-                                  onDrop={(e) => onDrop(e, item.id!)}
-                                  key={item.id}
-                                  data-testid={`sidebar-nav-${item.id}`}
-                                  id={`sidebar-nav-${item.id}`}
-                                  isActive={checkPathName(item.id!)}
-                                  onClick={() => handleChangeFolder!(item.id!)}
-                                  onDoubleClick={(event) => {
-                                    if (canRename) {
-                                      handleDoubleClick(event, item);
+                        <Fragment key={item.id}>
+                          <CustomProjectSidebarSectionHeader
+                            projects={projectSidebar.projects}
+                            index={index}
+                          />
+                          <SidebarMenuItem
+                            className="group/menu-button"
+                            data-project-id={item.id}
+                            onMouseEnter={() => setHoveredFolderId(item.id!)}
+                            onMouseLeave={() => setHoveredFolderId(null)}
+                          >
+                            <div className="relative flex w-full">
+                              <ProjectRenamePermission projectId={item.id!}>
+                                {(canRename) => (
+                                  <SidebarMenuButton
+                                    size="md"
+                                    onDragOver={(e) => dragOver(e, item.id!)}
+                                    onDragEnter={(e) => dragEnter(e, item.id!)}
+                                    onDragLeave={dragLeave}
+                                    onDrop={(e) => onDrop(e, item.id!)}
+                                    key={item.id}
+                                    data-testid={`sidebar-nav-${item.id}`}
+                                    id={`sidebar-nav-${item.id}`}
+                                    isActive={checkPathName(item.id!)}
+                                    onClick={() =>
+                                      handleChangeFolder!(item.id!)
                                     }
-                                  }}
-                                  className={cn(
-                                    "flex-grow pr-8",
-                                    projectSidebar.itemClassName,
-                                    hoveredFolderId === item.id && "bg-accent",
-                                    checkHoveringFolder(item.id!),
-                                  )}
-                                >
-                                  <div className="flex w-full items-center justify-between gap-2">
-                                    <div className="flex flex-1 items-center gap-2">
-                                      {editFolderName?.edit &&
-                                      !isUpdatingFolder ? (
-                                        <InputEditFolderName
-                                          handleEditFolderName={
-                                            handleEditFolderName
-                                          }
-                                          item={item}
-                                          refInput={refInput}
-                                          handleKeyDownFn={handleKeyDownFn}
-                                          handleEditNameFolder={
-                                            handleEditNameFolder
-                                          }
-                                          editFolderName={editFolderName}
-                                          foldersNames={foldersNames}
-                                          handleKeyDown={handleKeyDown}
-                                        />
-                                      ) : (
-                                        <span
-                                          className="block w-0 grow text-sm opacity-100"
-                                          // The sidebar cannot be widened, so a
-                                          // truncated name is otherwise
-                                          // unreadable. With one default project
-                                          // per user the list fills with rows
-                                          // that differ only in the truncated
-                                          // part.
-                                          title={getCustomProjectSidebarProjectTitle(
-                                            item,
-                                            getProjectDisplayName(item, t),
-                                          )}
-                                        >
-                                          <CustomProjectSidebarProjectLabel
-                                            project={item}
-                                            defaultLabel={getProjectDisplayName(
-                                              item,
-                                              t,
-                                            )}
+                                    onDoubleClick={(event) => {
+                                      if (canRename) {
+                                        handleDoubleClick(event, item);
+                                      }
+                                    }}
+                                    className={cn(
+                                      "flex-grow pr-8",
+                                      projectSidebar.itemClassName,
+                                      hoveredFolderId === item.id &&
+                                        "bg-accent",
+                                      checkHoveringFolder(item.id!),
+                                    )}
+                                  >
+                                    <div className="flex w-full items-center justify-between gap-2">
+                                      <div className="flex flex-1 items-center gap-2">
+                                        {editFolderName?.edit &&
+                                        !isUpdatingFolder ? (
+                                          <InputEditFolderName
+                                            handleEditFolderName={
+                                              handleEditFolderName
+                                            }
+                                            item={item}
+                                            refInput={refInput}
+                                            handleKeyDownFn={handleKeyDownFn}
+                                            handleEditNameFolder={
+                                              handleEditNameFolder
+                                            }
+                                            editFolderName={editFolderName}
+                                            foldersNames={foldersNames}
+                                            handleKeyDown={handleKeyDown}
                                           />
-                                        </span>
-                                      )}
+                                        ) : (
+                                          <span
+                                            className="block w-0 grow text-sm opacity-100"
+                                            // The sidebar cannot be widened, so a
+                                            // truncated name is otherwise
+                                            // unreadable. With one default project
+                                            // per user the list fills with rows
+                                            // that differ only in the truncated
+                                            // part.
+                                            title={getCustomProjectSidebarProjectTitle(
+                                              item,
+                                              getProjectDisplayName(item, t),
+                                            )}
+                                          >
+                                            <CustomProjectSidebarProjectLabel
+                                              project={item}
+                                              defaultLabel={getProjectDisplayName(
+                                                item,
+                                                t,
+                                              )}
+                                            />
+                                          </span>
+                                        )}
+                                      </div>
                                     </div>
-                                  </div>
-                                </SidebarMenuButton>
-                              )}
-                            </ProjectRenamePermission>
-                            <div
-                              className={cn(
-                                "absolute right-2 top-[0.45rem] flex items-center hover:text-foreground",
-                                projectSidebar.itemActionClassName,
-                              )}
-                            >
-                              <SelectOptions
-                                item={item}
-                                handleDeleteFolder={handleDeleteFolder}
-                                handleDownloadFolder={() =>
-                                  handleDownloadFolder(item.id!, item.name)
-                                }
-                                handleSelectFolderToRename={
-                                  handleSelectFolderToRename
-                                }
-                                checkPathName={checkPathName}
-                              />
+                                  </SidebarMenuButton>
+                                )}
+                              </ProjectRenamePermission>
+                              <div
+                                className={cn(
+                                  "absolute right-2 top-[0.45rem] flex items-center hover:text-foreground",
+                                  projectSidebar.itemActionClassName,
+                                )}
+                              >
+                                <SelectOptions
+                                  item={item}
+                                  handleDeleteFolder={handleDeleteFolder}
+                                  handleDownloadFolder={() =>
+                                    handleDownloadFolder(item.id!, item.name)
+                                  }
+                                  handleSelectFolderToRename={
+                                    handleSelectFolderToRename
+                                  }
+                                  checkPathName={checkPathName}
+                                />
+                              </div>
                             </div>
-                          </div>
-                        </SidebarMenuItem>
+                          </SidebarMenuItem>
+                        </Fragment>
                       );
                     })
                   )
