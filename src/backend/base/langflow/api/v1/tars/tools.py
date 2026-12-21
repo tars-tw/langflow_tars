@@ -30,11 +30,12 @@ import os
 import re
 import stat
 import time
+from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import TYPE_CHECKING, Annotated, Any
 from uuid import UUID
 
-import anyio
+import anyio.to_thread
 from anyio.abc import TaskStatus
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import StreamingResponse
@@ -59,6 +60,12 @@ from langflow.api.v1.mcp_utils import (
     returned_files_ctx,
 )
 from langflow.helpers.flow import json_schema_from_flow
+from langflow.services.auth.context import (
+    AUTH_METHOD_API_KEY,
+    AuthCredentialContext,
+    get_current_auth_context,
+    set_current_auth_context,
+)
 from langflow.services.database.models.user.model import User
 from langflow.services.deps import session_scope
 from langflow.services.tars.accounts import find_system_account
@@ -93,7 +100,7 @@ from langflow.services.tars.tools import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Generator
     from pathlib import Path
 
     from sqlmodel.ext.asyncio.session import AsyncSession
@@ -111,6 +118,9 @@ AGENT_SHARE_ACCESS = "agent-share"
 """LibreChat's word that the chatting user reaches this personal project through an agent its
 owner shared with them. Only the system account's credential is accepted here, so only LibreChat
 can say it."""
+
+TARS_DELEGATION_METHOD = "tars_delegation"
+"""The credential a vouched call runs under: LibreChat's system key, speaking for the flow's owner."""
 
 
 async def require_system_caller(current_user: CurrentActiveMCPUser, db: DbSessionReadOnly) -> User:
@@ -240,6 +250,38 @@ async def _tools_for_chatting_user() -> list[TarsTool]:
         return project.tools if project else []
 
 
+@contextmanager
+def delegated_credential() -> Generator[None]:
+    """Run a vouched call under a credential that names the delegation rather than the system key.
+
+    Since Langflow 1.14 a run started with a database API key records that key on its job, and
+    right before the run starts checks that the key's owner may execute the flow
+    (``services/jobs/api_key_authorization``). Here the key is the system account's and the flow
+    runs as its owner, so that check asks whether the system account may run somebody's personal
+    flow, which Workflow project sharing refuses ("Job authorization is no longer valid."). The
+    check guards work that waits in a queue while its key could be revoked. This run starts in the
+    request that just authenticated the key (``require_system_caller``), after the tool was looked
+    up for the chatting user, so there is nothing left for it to recheck.
+
+    A restricted key keeps its credential: its caveats must still bind the run.
+    """
+    credential = get_current_auth_context()
+    if credential is None or credential.method != AUTH_METHOD_API_KEY or credential.api_key_restricted:
+        yield
+        return
+    set_current_auth_context(
+        AuthCredentialContext(
+            method=TARS_DELEGATION_METHOD,
+            api_key_id=credential.api_key_id,
+            api_key_source=credential.api_key_source,
+        )
+    )
+    try:
+        yield
+    finally:
+        set_current_auth_context(credential)
+
+
 class TarsMCPServer:
     """One stateless Streamable HTTP MCP server for every user; each request says who is chatting."""
 
@@ -305,15 +347,16 @@ class TarsMCPServer:
         returned_files: list[str] = []
         files_token = returned_files_ctx.set(returned_files)
         try:
-            texts: list[ReturnedPart] = list(
-                await handle_call_tool(
-                    name=tool.project_tool_name,
-                    arguments=arguments,
-                    server=self.server,
-                    project_id=tool.flow.folder_id,
-                    is_action=True,
+            with delegated_credential():
+                texts: list[ReturnedPart] = list(
+                    await handle_call_tool(
+                        name=tool.project_tool_name,
+                        arguments=arguments,
+                        server=self.server,
+                        project_id=tool.flow.folder_id,
+                        is_action=True,
+                    )
                 )
-            )
         finally:
             returned_files_ctx.reset(files_token)
             librechat_call.reset(call_token)

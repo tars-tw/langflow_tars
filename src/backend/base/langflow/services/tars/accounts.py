@@ -104,8 +104,8 @@ async def list_tars_accounts(db: AsyncSession) -> list[TarsAccount]:
     """Every active Langflow account linked to a pwc_tars user, by username."""
     stmt = (
         select(SSOUserProfile.sso_user_id, User.username, User.last_login_at)
-        .join(User, User.id == SSOUserProfile.user_id)
-        .where(SSOUserProfile.sso_provider == TARS_PROVIDER, User.is_active.is_(True))  # type: ignore[attr-defined]
+        .join(User, col(User.id) == SSOUserProfile.user_id)
+        .where(SSOUserProfile.sso_provider == TARS_PROVIDER, col(User.is_active).is_(True))
         .order_by(User.username)
     )
     rows = (await db.exec(stmt)).all()
@@ -116,8 +116,8 @@ async def list_tars_account_users(db: AsyncSession) -> list[tuple[str, User]]:
     """Every active Langflow account linked to a pwc_tars user, with that user's id."""
     stmt = (
         select(SSOUserProfile.sso_user_id, User)
-        .join(User, User.id == SSOUserProfile.user_id)
-        .where(SSOUserProfile.sso_provider == TARS_PROVIDER, User.is_active.is_(True))  # type: ignore[attr-defined]
+        .join(User, col(User.id) == SSOUserProfile.user_id)
+        .where(SSOUserProfile.sso_provider == TARS_PROVIDER, col(User.is_active).is_(True))
         .order_by(User.username)
     )
     return [(tars_id, user) for tars_id, user in (await db.exec(stmt)).all()]

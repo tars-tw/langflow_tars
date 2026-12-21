@@ -30,7 +30,7 @@ from langflow.services.tars.ticket import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
 ACTOR_COOKIE = "tars_actor_lf"
 ACTOR_AUDIENCE = "langflow-actor"
@@ -81,7 +81,7 @@ def decode_actor(token: str | None) -> TarsActor | None:
 
 
 @contextmanager
-def bind_actor(cookie_value: str | None) -> Iterator[None]:
+def bind_actor(cookie_value: str | None) -> Generator[None]:
     """Bind the request's actor (if its cookie verifies) for everything the request runs."""
     token = _current_actor.set(decode_actor(cookie_value))
     try:

@@ -86,7 +86,7 @@ class ExcelAnalysisComponent(Component):
         finally:
             workspace.close()
         self.status = text
-        return Message(text=text)
+        return Message(data={"text": text})
 
     async def _get_tools(self) -> list[Tool]:
         """Tool Mode entrypoint: ``excel_list_tables`` (查看表格內容) and ``excel_run_query`` (查詢表格資料)."""

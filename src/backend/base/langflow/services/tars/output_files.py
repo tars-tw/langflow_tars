@@ -29,7 +29,7 @@ import time
 from typing import TYPE_CHECKING, Literal
 from urllib.parse import quote
 
-import anyio
+import anyio.to_thread
 from lfx.base.tars.outputs import env_int, guess_mime_type, max_file_bytes, published_file, storage_data_dir
 from lfx.log.logger import logger
 from mcp import types

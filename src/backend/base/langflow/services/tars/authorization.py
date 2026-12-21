@@ -167,8 +167,8 @@ class TarsAuthorizationService(BaseAuthorizationService):
         parsed = [(*_parse_object(obj), str(act)) for obj, act in requests]
         destination = _as_uuid(context.get("folder_id")) or _domain_project(domain)
 
-        flow_ids = {_as_uuid(rid) for kind, rid, _act in parsed if kind == "flow" and rid is not None} - {None}
-        project_ids = {_as_uuid(rid) for kind, rid, _act in parsed if kind == "project" and rid is not None} - {None}
+        flow_ids = {uid for kind, rid, _act in parsed if kind == "flow" and (uid := _as_uuid(rid)) is not None}
+        project_ids = {uid for kind, rid, _act in parsed if kind == "project" and (uid := _as_uuid(rid)) is not None}
         if destination is not None and any(kind in SHARED_ACTIONS for kind, _rid, _act in parsed):
             project_ids.add(destination)
         lookups = _Lookups()
