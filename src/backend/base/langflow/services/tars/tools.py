@@ -128,7 +128,7 @@ async def _owner_projects(db: AsyncSession, owner_user: User, owner: Owner, tars
     projects: list[TarsProject] = []
     for folder_id, project_flows in groupby(flows, key=lambda flow: flow.folder_id):
         folder = folders.get(folder_id)
-        if folder is None:
+        if folder_id is None or folder is None:
             continue
         tools = [
             TarsTool(name=name, flow=flow, owner=owner, owner_user=owner_user, project_tool_name=name)

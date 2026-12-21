@@ -269,7 +269,7 @@ def grid_to_table(sheet: str, grid: list[list[Any]], merged: int, limits: ParseL
     columns = _column_names(grid[header_row])
     width = len(columns)
     body = [[_clean_cell(v) for v in (row + [None] * (width - len(row)))[:width]] for row in grid[header_row + 1 :]]
-    df = pd.DataFrame(body, columns=columns).dropna(how="all")
+    df = pd.DataFrame(body, columns=pd.Index(columns)).dropna(how="all")
     df = df.loc[:, df.notna().any()].reset_index(drop=True)
     if df.empty:
         return SkippedSheet(sheet, "no_data_rows")

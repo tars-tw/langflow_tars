@@ -27,7 +27,7 @@ from uuid import UUID
 
 import httpx
 from langchain_openai import ChatOpenAI
-from lfx.base.models.model_metadata import create_model_metadata
+from lfx.base.models.model_metadata import ModelMetadata, create_model_metadata
 from lfx.base.models.provider_registry import ProviderDescriptor, register_provider
 from lfx.log.logger import logger
 from lfx.memory.flow_context import get_current_message_executor_id, get_current_request_variables
@@ -117,7 +117,7 @@ def _fetch_models(tars_id: str) -> list[dict]:
     return list((response.json().get("data") or {}).get("models") or [])
 
 
-def _model_rows(models: list[dict], model_type: str) -> list[dict]:
+def _model_rows(models: list[dict], model_type: str) -> list[ModelMetadata]:
     return [
         create_model_metadata(
             provider=PROVIDER,
@@ -133,7 +133,7 @@ def _model_rows(models: list[dict], model_type: str) -> list[dict]:
     ]
 
 
-def fetch_live_tars_models(user_id: UUID | str | None, model_type: str = "llm") -> list[dict]:
+def fetch_live_tars_models(user_id: UUID | str | None, model_type: str = "llm") -> list[ModelMetadata]:
     """Live discovery: the chat models pwc_tars lets this account's person use; empty when that is unknown."""
     if model_type != "llm" or not is_configured():
         return []
