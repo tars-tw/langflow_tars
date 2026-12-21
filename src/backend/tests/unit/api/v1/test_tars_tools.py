@@ -1,23 +1,35 @@
-from uuid import UUID
+import json
+from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient
 from langflow.api.v1.mcp_utils import authenticated_caller_ctx, current_user_ctx
 from langflow.api.v1.tars import tools as tars_tools_api
 from langflow.api.v1.tars.tools import (
+    TARS_DELEGATION_METHOD,
     _agent_share_access,
     _chatting_project,
     _chatting_tars_user,
     _description,
+    delegated_credential,
     get_tars_mcp_server,
 )
 from langflow.initial_setup.setup import get_or_create_default_folder
+from langflow.services.auth.context import (
+    AUTH_METHOD_API_KEY,
+    AuthCredentialContext,
+    current_auth_is_api_key,
+    get_current_auth_context,
+    set_current_auth_context,
+)
 from langflow.services.database.models.api_key.crud import create_api_key
 from langflow.services.database.models.api_key.model import ApiKeyCreate
 from langflow.services.database.models.flow.model import Flow
 from langflow.services.database.models.folder.model import Folder
+from langflow.services.database.models.jobs.model import Job, JobStatus
 from langflow.services.database.models.user.crud import get_user_by_username
 from langflow.services.deps import session_scope
+from langflow.services.jobs.api_key_authorization import API_KEY_AUTHORIZATION_METADATA
 from langflow.services.tars.accounts import find_tars_account
 from langflow.services.tars.ticket import TICKET_SECRET_ENV
 from langflow.services.tars.tools import (
@@ -30,8 +42,10 @@ from langflow.services.tars.tools import (
 )
 from lfx.components.input_output import ChatInput, ChatOutput
 from lfx.graph.graph.base import Graph
+from sqlmodel import select
 
 from tests.unit.api.v1.test_tars_sso import SECRET, make_ticket
+from tests.unit.services.tars.test_workflow_share_authorization import tars_authz
 
 FLOWS_URL = "api/v1/tars/flows"
 PROJECTS_URL = "api/v1/tars/projects"
@@ -512,3 +526,88 @@ async def test_an_agent_share_reaches_only_an_active_owners_personal_project(wor
 
     async with session_scope() as db:
         assert await find_personal_tars_project(db, bob_project) is None
+
+
+def tool_call(name: str, arguments: dict) -> dict:
+    return {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
+
+
+def rpc_result(response) -> dict:
+    """The JSON-RPC result a stateless Streamable HTTP POST answers with: one SSE ``data:`` line, or JSON."""
+    if response.headers["content-type"].startswith("text/event-stream"):
+        data = next(line for line in response.text.splitlines() if line.startswith("data:"))
+        return json.loads(data.removeprefix("data:"))["result"]
+    return response.json()["result"]
+
+
+async def flow_named(owner_id: UUID, name: str) -> Flow:
+    async with session_scope() as db:
+        return (await db.exec(select(Flow).where(Flow.user_id == owner_id, Flow.name == name))).one()
+
+
+async def jobs_of(flow_id: UUID) -> list[Job]:
+    async with session_scope() as db:
+        return list((await db.exec(select(Job).where(Job.flow_id == flow_id))).all())
+
+
+@pytest.mark.no_blockbuster
+@pytest.mark.parametrize(
+    ("tars_id", "vouch"),
+    [("tars-alice", {}), ("tars-bob", AGENT_SHARE)],
+    ids=["the owner", "an agent share"],
+)
+async def test_a_vouched_call_runs_a_personal_flow_while_project_sharing_is_on(
+    client: AsyncClient, workspace, monkeypatch, tars_id, vouch
+):
+    """Regression: since Langflow 1.14 a run started with a database API key rechecks the key's owner.
+
+    LibreChat's key is the system account's, which Workflow project sharing does not let run somebody's
+    personal flow, so every Agent call to one failed with "Job authorization is no longer valid."
+    Through the real route, flow run and job, with the TARS authorization plugin enforcing.
+    """
+    monkeypatch.setattr(tars_tools_api, "_mcp_server", None)
+    system_key = await api_key_for(workspace["system"].id)
+    alice_project = await default_folder(workspace["alice"])
+    flow = await flow_named(workspace["alice"], "guide")
+
+    with tars_authz(monkeypatch):
+        response = await client.post(
+            project_mcp_url(alice_project),
+            json=tool_call("guide", {"input_value": "hello from LibreChat"}),
+            headers={**MCP_HEADERS, "x-api-key": system_key, TARS_HEADER: tars_id, **vouch},
+        )
+
+    assert response.status_code == 200, response.text
+    result = rpc_result(response)
+    assert not result.get("isError"), result
+    assert "hello from LibreChat" in result["content"][0]["text"]
+    jobs = await jobs_of(flow.id)
+    assert [job.status for job in jobs] == [JobStatus.COMPLETED]
+    assert API_KEY_AUTHORIZATION_METADATA not in (jobs[0].job_metadata or {})
+
+
+def test_a_vouched_call_names_the_delegation_and_a_restricted_key_keeps_its_credential():
+    full = AuthCredentialContext(method=AUTH_METHOD_API_KEY, api_key_id=uuid4(), api_key_source="db")
+    restricted = AuthCredentialContext(
+        method=AUTH_METHOD_API_KEY,
+        api_key_id=uuid4(),
+        api_key_source="db",
+        api_key_restricted=True,
+        api_key_permissions={"flows": ["execute"]},
+    )
+    previous = get_current_auth_context()
+    try:
+        set_current_auth_context(full)
+        with delegated_credential():
+            inner = get_current_auth_context()
+            assert inner.method == TARS_DELEGATION_METHOD
+            assert inner.api_key_id == full.api_key_id
+            assert not current_auth_is_api_key()
+        assert get_current_auth_context() is full
+
+        set_current_auth_context(restricted)
+        with delegated_credential():
+            assert get_current_auth_context() is restricted
+        assert get_current_auth_context() is restricted
+    finally:
+        set_current_auth_context(previous)
