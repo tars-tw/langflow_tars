@@ -4388,6 +4388,7 @@
   "settings.dbProviders.requiresFields": "{{provider}} nécessite {{fields}}.",
   "extensions.componentsDeltaInBundle": "{{sign}}{{count}} composants dans {{bundle}}",
   "extensions.componentsDelta": "{{sign}}{{count}} composants",
+  "tars.appearance.hint": "Change the theme and language in TARS settings.",
   "tars.workflowShare.share": "Share",
   "tars.workflowShare.mine": "Mine",
   "tars.workflowShare.sharedWithMe": "Shared with me",
