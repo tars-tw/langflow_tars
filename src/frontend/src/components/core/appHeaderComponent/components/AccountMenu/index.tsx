@@ -3,6 +3,7 @@ import { useLogout } from "@/controllers/API/queries/auth";
 import { CustomAdminPageMenuItem } from "@/customization/components/custom-admin-page-menu-item";
 import { CustomHeaderMenuItemsTitle } from "@/customization/components/custom-header-menu-items-title";
 import { useCustomNavigate } from "@/customization/hooks/use-custom-navigate";
+import { isAppearanceManaged } from "@/customization/utils/tars-appearance";
 import useAuthStore from "@/stores/authStore";
 import { useDarkStore } from "@/stores/darkStore";
 import { useUtilityStore } from "@/stores/utilityStore";
@@ -91,12 +92,15 @@ export const AccountMenu = () => {
             <CustomAdminPageMenuItem onNavigate={(path) => navigate(path)} />
           </div>
 
-          <div className="flex items-center justify-between px-4 py-[6.5px] text-sm">
-            <span className="">{t("account.theme")}</span>
-            <div className="relative top-[1px] float-right">
-              <ThemeButtons />
+          {/* TARS: inside LibreChat the theme follows LibreChat's setting */}
+          {!isAppearanceManaged() && (
+            <div className="flex items-center justify-between px-4 py-[6.5px] text-sm">
+              <span className="">{t("account.theme")}</span>
+              <div className="relative top-[1px] float-right">
+                <ThemeButtons />
+              </div>
             </div>
-          </div>
+          )}
 
           {!autoLogin && !hideLogoutButton && (
             <div>
