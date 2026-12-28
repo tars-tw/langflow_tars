@@ -2,6 +2,7 @@ import i18next from "i18next";
 import { initReactI18next } from "react-i18next";
 import { DEFAULT_LANGUAGE } from "./constants/languages";
 import { APP_NAME } from "./customization/config-constants";
+import { adoptAppearanceFromAddress } from "./customization/utils/tars-appearance";
 import en from "./locales/en.json";
 
 // TARS: 只提供繁體中文與 English
@@ -34,6 +35,9 @@ const normalizeLanguage = (lang?: string | null): string => {
 
   return DEFAULT_LANGUAGE;
 };
+
+// TARS: 嵌在 LibreChat 時以網址帶進來的主題與語言為準，要先存好，下面和 darkStore 才讀得到。
+adoptAppearanceFromAddress();
 
 // TARS: 使用者選過且仍支援的語言優先；否則看瀏覽器語系，英文系統用 English，
 // 其餘一律用預設的繁體中文。

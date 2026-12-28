@@ -14,6 +14,7 @@ import CustomSettingsProfilePictureFormGate from "@/customization/components/cus
 import { CustomTelemetryToggle } from "@/customization/components/custom-telemetry-toggle";
 import { CustomTermsLinks } from "@/customization/components/custom-terms-links";
 import { ENABLE_PROFILE_ICONS } from "@/customization/feature-flags";
+import { isAppearanceManaged } from "@/customization/utils/tars-appearance";
 import useAuthStore from "@/stores/authStore";
 import { CONTROL_PATCH_USER_STATE } from "../../../../constants/constants";
 import { AuthContext } from "../../../../contexts/authContext";
@@ -160,7 +161,17 @@ export const GeneralPage = () => {
       <GeneralPageHeaderComponent />
 
       <div className="flex w-full flex-col gap-6 pb-8">
-        <LanguageFormComponent />
+        {/* TARS: inside LibreChat the language follows LibreChat's setting */}
+        {isAppearanceManaged() ? (
+          <p
+            className="text-sm text-muted-foreground"
+            data-testid="tars-appearance-hint"
+          >
+            {t("tars.appearance.hint")}
+          </p>
+        ) : (
+          <LanguageFormComponent />
+        )}
 
         <CustomSettingsGeneralSection />
 
