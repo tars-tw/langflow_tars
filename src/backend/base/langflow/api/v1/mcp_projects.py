@@ -111,6 +111,7 @@ from langflow.services.database.models.user.crud import get_user_by_username
 from langflow.services.database.models.user.model import User
 from langflow.services.deps import get_service
 from langflow.services.rate_limit.service import get_last_forwarded_for_hop
+from langflow.services.tars.identity import trusted_request_variables
 
 # Constants
 ALL_INTERFACES_HOST = "0.0.0.0"  # noqa: S104
@@ -510,7 +511,9 @@ async def handle_project_sse(
 
     user_token = current_user_ctx.set(current_user)
     project_token = current_project_ctx.set(project_id)
-    variables = extract_global_variables_from_headers(request.headers, include_auth_headers=True)
+    variables = await trusted_request_variables(
+        extract_global_variables_from_headers(request.headers, include_auth_headers=True), current_user.id
+    )
     req_vars_token = current_request_variables_ctx.set(variables or None)
     _bind_mcp_transport_user(request, current_user)
     bind_mcp_operation_context(
@@ -558,7 +561,9 @@ async def _handle_project_sse_messages(
     """Handle POST messages for a project-specific MCP server using SSE transport."""
     user_token = current_user_ctx.set(current_user)
     project_token = current_project_ctx.set(project_id)
-    variables = extract_global_variables_from_headers(request.headers, include_auth_headers=True)
+    variables = await trusted_request_variables(
+        extract_global_variables_from_headers(request.headers, include_auth_headers=True), current_user.id
+    )
     req_vars_token = current_request_variables_ctx.set(variables or None)
     _bind_mcp_transport_user(request, current_user)
     bind_mcp_operation_context(
@@ -634,7 +639,9 @@ async def _dispatch_project_streamable_http(
 
     user_token = current_user_ctx.set(current_user)
     project_token = current_project_ctx.set(project_id)
-    variables = extract_global_variables_from_headers(request.headers, include_auth_headers=True)
+    variables = await trusted_request_variables(
+        extract_global_variables_from_headers(request.headers, include_auth_headers=True), current_user.id
+    )
     request_vars_token = current_request_variables_ctx.set(variables or None)
     # Carry the raw request headers into the deep tool dispatch so an MCP-triggered run
     # scopes to the serving end-user identity (resolve_serving_scope) like /run does.

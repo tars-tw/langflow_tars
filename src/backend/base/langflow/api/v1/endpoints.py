@@ -147,6 +147,7 @@ from langflow.services.integration_policy_discovery import (
     aenforce_integration_policy_for_component,
     filter_component_palette_by_integration_policy,
 )
+from langflow.services.tars.identity import trusted_request_variables
 from langflow.services.telemetry.schema import RunPayload
 from langflow.utils.flow_secrets import restore_request_variable_references, strip_secret_field_values
 from langflow.utils.version import get_version_info
@@ -1131,7 +1132,15 @@ async def _run_flow_internal(
     _enforce_owner_only_tweaks(flow, api_key_user, input_request.tweaks)
 
     # Extract request-level variables from headers with prefix X-LANGFLOW-GLOBAL-VAR-*
-    request_variables = extract_global_variables_from_headers(http_request.headers)
+    request_variables = await trusted_request_variables(
+        extract_global_variables_from_headers(http_request.headers), api_key_user.id
+    )
+    sent_in_body = context.get("request_variables") if context else None
+    if context and isinstance(sent_in_body, Mapping):
+        context = {
+            **context,
+            "request_variables": await trusted_request_variables(sent_in_body, api_key_user.id),
+        }
     _reject_shared_secret_variable_overrides(flow, api_key_user, request_variables)
     _reject_shared_secret_variable_overrides(flow, api_key_user, (context or {}).get("request_variables"))
 

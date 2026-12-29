@@ -48,6 +48,7 @@ from langflow.services.deletion_hooks import (
     run_pre_deletion_hooks,
 )
 from langflow.services.tars.actor import apply_actor
+from langflow.services.tars.identity import apply_trigger_owner
 from langflow.services.triggers.cleanup import delete_triggers
 
 if TYPE_CHECKING:
@@ -149,6 +150,7 @@ async def build_graph_from_data(flow_id: uuid.UUID | str, payload: dict, **kwarg
     if (execution_principal := kwargs.get("execution_principal")) is not None:
         stamp_execution_principal(graph, execution_principal)
     apply_actor(graph, kwargs.get("user_id"))
+    await apply_trigger_owner(graph, kwargs.get("user_id"), kwargs.get("execution_principal"))
     for vertex_id in graph.has_session_id_vertices:
         vertex = graph.get_vertex(vertex_id)
         if vertex is None:
