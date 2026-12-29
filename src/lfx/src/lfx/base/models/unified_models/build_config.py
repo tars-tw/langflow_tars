@@ -473,6 +473,25 @@ def _is_model_name_only(value: Any) -> bool:
     return isinstance(value, list) and bool(value) and all(isinstance(item, str) for item in value)
 
 
+def _prefer_offered_models(selection: list[dict], offered: list[dict]) -> list[dict]:
+    """TARS: point a model named without a provider at a provider that offers it.
+
+    ``normalize_model_names_to_dicts`` resolves a bare name by catalog order, which can land on a
+    provider this user is not offered: none enabled, or language models locked to other providers
+    (a pwc_tars deployment offers ``gpt-5.4-mini`` through TARS, not OpenAI). The catalog's
+    provider is kept whenever it offers the model, so nothing changes where it already worked;
+    otherwise the first offered model of that name is taken. A name nobody offers stays as resolved.
+    """
+    resolved = []
+    for entry in selection:
+        same_name = [option for option in offered if isinstance(option, dict) and option.get("name") == entry["name"]]
+        if not same_name or any(option.get("provider") == entry.get("provider") for option in same_name):
+            resolved.append(entry)
+        else:
+            resolved.append(same_name[0])
+    return resolved
+
+
 def handle_model_input_update(
     component: Any,
     build_config: dict,
@@ -546,6 +565,11 @@ def handle_model_input_update(
         from .model_catalog import normalize_model_names_to_dicts
 
         field_value = normalize_model_names_to_dicts(field_value)
+        try:
+            offered = get_options_func(user_id=component.user_id)
+        except Exception:  # noqa: BLE001 - the options refresh below reports a failing lookup
+            offered = []
+        field_value = _prefer_offered_models(field_value, offered or [])
         if field_name == model_field_name and isinstance(build_config.get(model_field_name), dict):
             build_config[model_field_name]["value"] = field_value
 

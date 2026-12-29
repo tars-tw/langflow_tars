@@ -61,7 +61,7 @@ from lfx.graph.flow_builder import (
 from lfx.graph.flow_builder import (
     remove_connection as fb_remove_connection,
 )
-from lfx.graph.flow_builder.component import _keep_row_ids
+from lfx.graph.flow_builder.component import _coerce_model_value, _keep_row_ids
 from lfx.graph.flow_builder.spec import validate_spec_references
 from lfx.log.logger import logger
 from lfx.mcp.client import LangflowClient
@@ -825,6 +825,69 @@ def _coerce_param_value(value: Any, field_type: str | None) -> Any:
     return value
 
 
+def _requested_models(value: Any) -> list[tuple[str, str | None]]:
+    """TARS: the (name, provider) pairs a model-field value asks for; provider is None when unnamed."""
+    wanted: list[tuple[str, str | None]] = []
+    for item in value if isinstance(value, list) else [value]:
+        if isinstance(item, str) and item.strip():
+            wanted.append((item.strip(), None))
+        elif isinstance(item, dict) and isinstance(item.get("name"), str) and item["name"]:
+            provider = item.get("provider")
+            named = isinstance(provider, str) and provider and provider != "Unknown"
+            wanted.append((item["name"], provider if named else None))
+    return wanted
+
+
+def _settle_model_selection(component_id: str, field_name: str, requested: Any, field: Any) -> str | None:
+    """TARS: keep the model the caller asked for, or refuse.
+
+    The server's refresh replaces a model it does not offer with its first option, or drops it,
+    so a spec naming a model that is misspelled, filtered out, or not offered was saved on an
+    unrelated one or on none. That raises instead. A model the server kept is stored as its
+    full option, the entry the canvas stores when a user picks it. A model that is kept but
+    cannot run yet is left as it is and returned as a warning, like the other settings that
+    still need a credential.
+    """
+    wanted = _requested_models(requested)
+    if not wanted or not isinstance(field, dict):
+        return None
+    selected = field.get("value")
+    if not isinstance(selected, list):
+        selected = []
+    options = [option for option in field.get("options") or [] if isinstance(option, dict)]
+    warning = None
+    for index, (name, provider) in enumerate(wanted):
+        chosen = selected[index] if index < len(selected) and isinstance(selected[index], dict) else {}
+        if chosen.get("name") != name or (provider is not None and chosen.get("provider") != provider):
+            usable = sorted(
+                {
+                    str(option.get("name"))
+                    for option in options
+                    if not (option.get("metadata") or {}).get("not_enabled_locally")
+                }
+            )
+            asked = f"{provider}/{name}" if provider else name
+            msg = (
+                f"Model '{asked}' is not available for '{field_name}' on component '{component_id}'. "
+                f"Available: {usable}"
+            )
+            raise ValueError(msg)
+        option = next(
+            (o for o in options if o.get("name") == name and o.get("provider") == chosen.get("provider")),
+            None,
+        )
+        if option is None:
+            continue
+        if (option.get("metadata") or {}).get("not_enabled_locally"):
+            warning = (
+                f"Model '{name}' from {chosen.get('provider')} was set on '{field_name}' "
+                "but is not enabled for this user, so the flow cannot run on it yet."
+            )
+        else:
+            selected[index] = option
+    return warning
+
+
 @mcp.tool()
 @_tracked
 async def configure_component(
@@ -874,6 +937,10 @@ async def configure_component(
         field_def = template.get(key) if isinstance(template.get(key), dict) else None
         field_type = field_def.get("type") if field_def else None
         value = _coerce_param_value(raw_value, field_type)
+        if field_type == "model":
+            # TARS: a spec carries `[{"provider": ..., "name": ...}]` as text. fb_configure parses
+            # it on the static path, which model fields skip because they refresh on the server.
+            value = _coerce_model_value(value)
         # Values supplied through this tool are literals. Do not leave a field
         # in global-variable mode, where the runtime would interpret a literal
         # secret (for example ``sk-...``) as the name of a stored variable.
@@ -940,6 +1007,10 @@ async def configure_component(
                     raise RuntimeError(msg)
                 node["data"]["node"] = updated
                 template = updated["template"]
+                if field_type == "model":
+                    model_warning = _settle_model_selection(component_id, key, value, template.get(key))
+                    if model_warning:
+                        warnings.append(model_warning)
         else:
             static_params[key] = value
 

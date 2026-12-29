@@ -42,6 +42,7 @@ from langflow.services.authorization import FlowAction, ensure_flow_permission
 from langflow.services.database.models.flow.model import FlowRead
 from langflow.services.database.models.user.model import UserRead
 from langflow.services.deps import get_telemetry_service
+from langflow.services.tars.identity import trusted_request_variables
 from langflow.services.telemetry.schema import RunPayload
 from langflow.services.telemetry.service import TelemetryService
 
@@ -830,7 +831,9 @@ async def create_response(
     start_time = time.perf_counter()
 
     # Extract global variables from X-LANGFLOW-GLOBAL-VAR-* headers
-    variables = extract_global_variables_from_headers(http_request.headers)
+    variables = await trusted_request_variables(
+        extract_global_variables_from_headers(http_request.headers), api_key_user.id
+    )
 
     await logger.adebug(f"All headers received: {list(http_request.headers.keys())}")
     await logger.adebug(f"Extracted global variables from headers: {list(variables.keys())}")

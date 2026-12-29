@@ -619,6 +619,67 @@ def test_process_field_parameters_uses_canonical_file_list_semantics(
         ParameterHandler(mock_vertex, mock_storage_service).process_field_parameters()
 
 
+SAVED_MULTI_FILE_COMPONENT_CODE = """
+from lfx.io import FileInput
+
+class SavedChatInput:
+    inputs = [FileInput(name="files", is_list=True, temp_file=True)]
+"""
+
+
+def _saved_multi_file_node(vertex, file_paths: list[str]) -> None:
+    """A node saved from a component source the current registry no longer holds."""
+    vertex.data["node"]["template"] = {
+        "code": {"type": "code", "value": SAVED_MULTI_FILE_COMPONENT_CODE, "show": True},
+        "files": {"type": "file", "_input_type": "FileInput", "list": True, "file_path": file_paths, "show": True},
+    }
+
+
+def test_process_field_parameters_keeps_file_list_of_saved_component_source(
+    monkeypatch,
+    mock_vertex,
+    mock_storage_service,
+    restricted_file_access,
+):
+    """A multi-file input saved before its component source changed still takes a list of files.
+
+    The AST fallback knows the field is a FileInput but not that it is a list, so the value
+    decides: TARS stages LibreChat attachments as a list on Chat Input nodes of any age.
+    """
+    monkeypatch.setattr(component_cache, "all_types_dict", {})
+    monkeypatch.setattr(component_cache, "code_by_hash", {})
+    staged_path = restricted_file_access / "flow-test-flow-id" / "report.xlsx"
+    staged_path.parent.mkdir()
+    staged_path.write_text("staged", encoding="utf-8")
+    _saved_multi_file_node(mock_vertex, ["flow-test-flow-id/report.xlsx"])
+    mock_storage_service.resolve_component_path.return_value = str(staged_path)
+
+    params, _ = ParameterHandler(mock_vertex, mock_storage_service).process_field_parameters()
+
+    assert params["files"] == [str(staged_path.resolve())]
+
+
+def test_process_field_parameters_contains_file_list_of_saved_component_source(
+    monkeypatch,
+    mock_vertex,
+    mock_storage_service,
+    restricted_file_access,
+    tmp_path,
+):
+    """Taking the list does not skip containment: one escaping item rejects the whole input."""
+    monkeypatch.setattr(component_cache, "all_types_dict", {})
+    monkeypatch.setattr(component_cache, "code_by_hash", {})
+    staged_path = restricted_file_access / "flow-test-flow-id" / "report.xlsx"
+    staged_path.parent.mkdir()
+    staged_path.write_text("staged", encoding="utf-8")
+    outside_path = tmp_path / "server-secret.txt"
+    _saved_multi_file_node(mock_vertex, ["flow-test-flow-id/report.xlsx", "flow-test-flow-id/../../server-secret.txt"])
+    mock_storage_service.resolve_component_path.side_effect = [str(staged_path), str(outside_path)]
+
+    with pytest.raises(LocalFileAccessError, match="outside the authenticated user's storage scope"):
+        ParameterHandler(mock_vertex, mock_storage_service).process_field_parameters()
+
+
 @pytest.mark.usefixtures("restricted_file_access")
 def test_process_file_field_rejects_legacy_absolute_path_fallback(
     parameter_handler,

@@ -284,7 +284,11 @@ class ParameterHandler:
         if not file_path and field.get("_canonical_file_input"):
             file_path = field.get("value")
         if file_path:
-            params[field_name] = self.process_file_value(file_path, is_list=bool(field.get("list")))
+            # TARS: a list value is a list input, as in process_runtime_params. The AST fallback in
+            # _canonical_file_fields cannot tell, so a node saved before its component source changed
+            # would otherwise refuse its own file list. Every item is still resolved and contained.
+            is_list = bool(field.get("list")) or isinstance(file_path, list)
+            params[field_name] = self.process_file_value(file_path, is_list=is_list)
         elif field.get("required"):
             field_display_name = field.get("display_name")
             logger.warning(
