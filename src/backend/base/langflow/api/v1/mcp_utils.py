@@ -174,9 +174,14 @@ async def refresh_mcp_operation_context(server: Any) -> None:
             composer_authenticated_project_ctx.set(composer_project_id)
             current_request_headers_ctx.set(request.headers)
             from langflow.api.utils import extract_global_variables_from_headers
+            from langflow.services.tars.identity import trusted_request_variables
 
             current_request_variables_ctx.set(
-                extract_global_variables_from_headers(request.headers, include_auth_headers=True) or None
+                await trusted_request_variables(
+                    extract_global_variables_from_headers(request.headers, include_auth_headers=True),
+                    caller_id or getattr(user, "id", None),
+                )
+                or None
             )
     credential = get_current_auth_context()
     if (

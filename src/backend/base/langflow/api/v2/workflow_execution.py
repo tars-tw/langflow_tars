@@ -71,6 +71,7 @@ from langflow.services.database.models.flow.model import AccessTypeEnum, FlowRea
 from langflow.services.database.models.user.model import UserRead
 from langflow.services.deps import get_job_service, get_memory_base_service, get_settings_service, get_task_service
 from langflow.services.model_provider_policy_scope import scoped_model_provider_policy_for_flow
+from langflow.services.tars.identity import trusted_request_variables
 from langflow.services.warm_registry.service import flow_version
 from langflow.utils.flow_secrets import (
     HiddenFieldMetadataError,
@@ -869,7 +870,7 @@ async def execute_sync_workflow(
     # the legacy X-LANGFLOW-GLOBAL-VAR-* header transport is rejected at the
     # router before dispatch (reject_legacy_global_var_headers), so nothing is
     # merged from headers here.
-    request_variables = dict(parsed.globals or {})
+    request_variables = await trusted_request_variables(parsed.globals, current_user.id)
     if (
         request_variables
         and not caller_owns_flow(flow, current_user)
